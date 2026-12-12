@@ -3,6 +3,7 @@ import { getBandContext } from '@/lib/band'
 import { getVenues } from '@/lib/services/venues'
 import { buttonVariants } from '@/components/ui/button'
 import { DeleteConfirmButton } from '@/components/ui/delete-confirm-button'
+import { formatVenueAddress } from '@/lib/venue-address'
 import { deleteVenue } from './actions'
 
 export default async function VenuesPage() {
@@ -24,12 +25,13 @@ export default async function VenuesPage() {
         <ul className="space-y-3">
           {venues.map((venue) => {
             const deleteAction = deleteVenue.bind(null, venue.id)
+            const address = formatVenueAddress(venue)
             return (
               <li key={venue.id} className="flex items-start justify-between gap-4 rounded-lg border p-4">
                 <div className="min-w-0">
                   <p className="font-medium">{venue.name}</p>
-                  {venue.address && (
-                    <p className="mt-0.5 truncate text-sm text-muted-foreground">{venue.address}</p>
+                  {address && (
+                    <p className="mt-0.5 truncate text-sm text-muted-foreground">{address}</p>
                   )}
                   {venue.notes && (
                     <p className="mt-1 text-sm text-muted-foreground">{venue.notes}</p>

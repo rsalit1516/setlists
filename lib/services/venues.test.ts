@@ -15,7 +15,10 @@ import prisma from '@/lib/db'
 const mockVenue = {
   id: 'venue-1',
   name: 'The Fillmore',
-  address: '1805 Geary Blvd, San Francisco, CA',
+  address: '1805 Geary Blvd',
+  city: 'San Francisco',
+  state: 'CA',
+  postalCode: '94115',
   notes: null,
   bandId: 'band-1',
   isActive: true,

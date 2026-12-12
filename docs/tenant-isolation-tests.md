@@ -12,6 +12,7 @@ It covers:
 - mutations given the other band's ids: they must throw `NotFoundError` or return "not found", and the
   other band's rows must be unchanged afterwards
 - rows we create are stamped with our band
+- the public gig feed returns only the requested band's public gigs (`docs/public-gig-feed.md`)
 
 ## Running it
 

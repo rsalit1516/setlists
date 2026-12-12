@@ -40,6 +40,9 @@ function buildFormData(overrides: Record<string, string> = {}): FormData {
   const fields: Record<string, string> = {
     name: 'The Fillmore',
     address: '1805 Geary Blvd',
+    city: ' San Francisco ',
+    state: 'ca',
+    postalCode: '94115',
     notes: '',
     ...overrides,
   }
@@ -55,7 +58,7 @@ describe('createVenue', () => {
     await expect(createVenue(null, buildFormData({ name: '  The Fillmore  ' }))).rejects.toThrow('REDIRECT:/venues')
 
     expect(prisma.venue.create).toHaveBeenCalledWith({
-      data: { name: 'The Fillmore', address: '1805 Geary Blvd', notes: null, bandId: '01900000-0000-7000-8000-000000000001' },
+      data: { name: 'The Fillmore', address: '1805 Geary Blvd', city: 'San Francisco', state: 'CA', postalCode: '94115', notes: null, bandId: '01900000-0000-7000-8000-000000000001' },
     })
     expect(revalidatePath).toHaveBeenCalledWith('/venues')
   })
@@ -68,6 +71,20 @@ describe('createVenue', () => {
   })
 })
 
+describe('venue address', () => {
+  it('stores blank address fields as null', async () => {
+    vi.mocked(prisma.venue.create).mockResolvedValue({} as never)
+
+    await expect(
+      createVenue(null, buildFormData({ address: '', city: ' ', state: '', postalCode: '' }))
+    ).rejects.toThrow('REDIRECT:/venues')
+
+    expect(prisma.venue.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ address: null, city: null, state: null, postalCode: null }),
+    })
+  })
+})
+
 describe('updateVenue', () => {
   it('updates an owned venue and redirects to the list', async () => {
     vi.mocked(prisma.venue.update).mockResolvedValue({} as never)
@@ -76,7 +93,7 @@ describe('updateVenue', () => {
 
     expect(prisma.venue.update).toHaveBeenCalledWith({
       where: { id: 'venue-1' },
-      data: { name: 'The Fillmore', address: '1805 Geary Blvd', notes: null },
+      data: { name: 'The Fillmore', address: '1805 Geary Blvd', city: 'San Francisco', state: 'CA', postalCode: '94115', notes: null },
     })
   })
 })

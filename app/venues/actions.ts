@@ -9,10 +9,14 @@ import { redirect } from 'next/navigation'
 export type VenueActionState = { error: string } | null
 
 function parseVenueFormData(formData: FormData) {
+  const text = (field: string) => ((formData.get(field) as string | null) ?? '').trim()
   return {
-    name: (formData.get('name') as string).trim(),
-    address: (formData.get('address') as string).trim() || null,
-    notes: (formData.get('notes') as string).trim() || null,
+    name: text('name'),
+    address: text('address') || null,
+    city: text('city') || null,
+    state: text('state').toUpperCase() || null,
+    postalCode: text('postalCode') || null,
+    notes: text('notes') || null,
   }
 }
 

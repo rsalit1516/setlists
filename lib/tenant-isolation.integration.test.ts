@@ -63,6 +63,7 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
     finance: typeof import('@/lib/services/finance')
     stats: typeof import('@/lib/services/stats')
     songs: typeof import('@/lib/services/songs')
+    publicGigs: typeof import('@/lib/services/public-gigs')
   }
   let songActions: typeof import('@/app/songs/actions')
   let gigActions: typeof import('@/app/gigs/actions')
@@ -142,6 +143,7 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
       finance: await import('@/lib/services/finance'),
       stats: await import('@/lib/services/stats'),
       songs: await import('@/lib/services/songs'),
+      publicGigs: await import('@/lib/services/public-gigs'),
     }
     songActions = await import('@/app/songs/actions')
     gigActions = await import('@/app/gigs/actions')
@@ -156,7 +158,7 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
       update: {},
       create: { id: ourBand, name: 'Isolation Test Band' },
     })
-    await prisma.band.create({ data: { id: OTHER_BAND, name: 'Isolation Other Band' } })
+    await prisma.band.create({ data: { id: OTHER_BAND, name: 'Isolation Other Band', publicSlug: `${P}theirs` } })
     await prisma.song.create({ data: { id: `${P}song-ours`, title: 'Ours Only Song', ownerBandId: ourBand } })
     await prisma.song.create({ data: { id: `${P}song-theirs`, title: 'Theirs Only Song', ownerBandId: OTHER_BAND } })
     await prisma.song.create({ data: { id: `${P}song-shared`, title: 'Shared Master Song' } })
@@ -218,6 +220,53 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
       const mostPlayed = (await services.stats.getMostPlayedSongs(ourBand, 50)).map((s) => s.songId)
       expect(mostPlayed).toContain(BS.oursOwn)
       expect(mostPlayed).not.toContain(BS.theirsOwn)
+    })
+  })
+
+  describe('the public gig feed', () => {
+    // Added per test: the shared fixture's gigs are all in the past.
+    async function addGig(id: string, tag: 'ours' | 'theirs', data: Record<string, unknown> = {}) {
+      const bandId = tag === 'ours' ? ourBand : OTHER_BAND
+      await prisma.setlist.create({ data: { id: `${P}setlist-${id}`, name: id, bandId } })
+      await prisma.gig.create({
+        data: {
+          id: `${P}gig-${id}`,
+          date: new Date('2030-06-01T12:00:00Z'),
+          bandId,
+          venueId: `${P}venue-${tag}`,
+          setlistId: `${P}setlist-${id}`,
+          ...data,
+        },
+      })
+    }
+
+    it("lists only the slug's own upcoming public gigs, soonest first", async () => {
+      await addGig('feed-ours', 'ours')
+      await addGig('feed-later', 'theirs', { date: new Date('2030-07-01T12:00:00Z') })
+      await addGig('feed-sooner', 'theirs')
+      await addGig('feed-hidden', 'theirs', { showOnPublicSite: false })
+      await addGig('feed-cancelled', 'theirs', { cancelledAt: new Date() })
+      await addGig('feed-deleted', 'theirs', { isActive: false })
+      try {
+        const gigs = await services.publicGigs.getPublicGigs(`${P}theirs`)
+        expect(gigs?.map((g) => [g.date, g.venue.name])).toEqual([
+          ['2030-06-01', 'Venue theirs'],
+          ['2030-07-01', 'Venue theirs'],
+        ])
+      } finally {
+        await prisma.gig.deleteMany({ where: { id: { startsWith: `${P}gig-feed-` } } })
+        await prisma.setlist.deleteMany({ where: { id: { startsWith: `${P}setlist-feed-` } } })
+      }
+    })
+
+    it('has nothing for an unknown slug, or for a band that has been switched off', async () => {
+      expect(await services.publicGigs.getPublicGigs(`${P}nobody`)).toBeNull()
+      await prisma.band.update({ where: { id: OTHER_BAND }, data: { isActive: false } })
+      try {
+        expect(await services.publicGigs.getPublicGigs(`${P}theirs`)).toBeNull()
+      } finally {
+        await prisma.band.update({ where: { id: OTHER_BAND }, data: { isActive: true } })
+      }
     })
   })
 
