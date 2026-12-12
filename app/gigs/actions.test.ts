@@ -140,6 +140,7 @@ describe('updateGig', () => {
         otherRevenue: 15,
         cancelledAt: null,
         cancellationFee: null,
+        showOnPublicSite: false,
         notes: 'Bring extra cables',
         setlistCreatorId: 'musician-1',
       },
@@ -190,6 +191,21 @@ describe('updateGig', () => {
     expect(prisma.gig.update).toHaveBeenCalledWith({
       where: { id: 'gig-1' },
       data: expect.objectContaining({ cancelledAt: null, cancellationFee: 150 }),
+    })
+  })
+
+  // An unchecked box sends nothing, so a missing field has to mean "keep it private".
+  it.each([
+    ['on', true],
+    [null, false],
+  ])('writes showOnPublicSite for a checkbox value of %s', async (value, expected) => {
+    const fd = buildFormData(value ? { showOnPublicSite: value } : {})
+
+    await expect(updateGig(null, fd)).rejects.toThrow('REDIRECT:/gigs/gig-1')
+
+    expect(prisma.gig.update).toHaveBeenCalledWith({
+      where: { id: 'gig-1' },
+      data: expect.objectContaining({ showOnPublicSite: expected }),
     })
   })
 
@@ -379,6 +395,19 @@ describe('createGig', () => {
         cancelledAt: new Date('2026-10-16T12:00:00'),
         cancellationFee: 150.5,
       }),
+    })
+  })
+
+  it.each([
+    ['on', true],
+    [null, false],
+  ])('writes showOnPublicSite for a checkbox value of %s', async (value, expected) => {
+    const fd = buildFormData({ setlistId: 'setlist-1', createSetlist: '', ...(value ? { showOnPublicSite: value } : {}) })
+
+    await expect(createGig(null, fd)).rejects.toThrow('REDIRECT:/gigs/new-gig-1')
+
+    expect(prisma.gig.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ showOnPublicSite: expected }),
     })
   })
 

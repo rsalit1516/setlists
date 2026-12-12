@@ -29,8 +29,23 @@ export function VenueForm({ venue, action }: { venue?: Venue; action: FormAction
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="address">Address</Label>
+        <Label htmlFor="address">Street address</Label>
         <Input id="address" name="address" defaultValue={venue?.address ?? ''} />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_5rem_8rem]">
+        <div className="col-span-2 space-y-1.5 sm:col-span-1">
+          <Label htmlFor="city">City</Label>
+          <Input id="city" name="city" defaultValue={venue?.city ?? ''} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="state">State</Label>
+          <Input id="state" name="state" maxLength={2} placeholder="FL" defaultValue={venue?.state ?? ''} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="postalCode">ZIP code</Label>
+          <Input id="postalCode" name="postalCode" inputMode="numeric" defaultValue={venue?.postalCode ?? ''} />
+        </div>
       </div>
 
       <div className="space-y-1.5">

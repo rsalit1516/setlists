@@ -11,7 +11,7 @@ vi.mock('@/app/gigs/actions', async () => {
 })
 
 const mockVenues: Venue[] = [
-  { id: 'v-1', name: 'The Jazz Club', address: null, notes: null, isActive: true, createdAt: new Date(), updatedAt: new Date() },
+  { id: 'v-1', name: 'The Jazz Club', address: null, city: null, state: null, postalCode: null, notes: null, isActive: true, createdAt: new Date(), updatedAt: new Date() },
 ]
 
 function makeSetlist(overrides: Partial<SetlistSummary> = {}): SetlistSummary {
@@ -50,6 +50,7 @@ function makeGig(overrides: Partial<GigWithDetails> = {}): GigWithDetails {
     otherRevenue: null,
     cancelledAt: null,
     cancellationFee: null,
+    showOnPublicSite: true,
     venueId: 'v-1',
     setlistId: 'sl-1',
     setlistCreatorId: null,
@@ -146,6 +147,7 @@ describe('GigForm — setlist picker', () => {
       otherRevenue: null,
       cancelledAt: null,
       cancellationFee: null,
+      showOnPublicSite: true,
       venueId: 'v-1',
       setlistId: 'sl-1',
       setlistCreatorId: null,
@@ -189,6 +191,7 @@ describe('GigForm — financials fields', () => {
       otherRevenue: '15',
       cancelledAt: null,
       cancellationFee: null,
+      showOnPublicSite: true,
       venueId: 'v-1',
       setlistId: 'sl-1',
       setlistCreatorId: null,
@@ -223,6 +226,7 @@ describe('GigForm — financials fields', () => {
       otherRevenue: null,
       cancelledAt: null,
       cancellationFee: null,
+      showOnPublicSite: true,
       venueId: 'v-1',
       setlistId: 'sl-1',
       setlistCreatorId: null,
@@ -448,5 +452,19 @@ describe('GigForm — cancellation', () => {
     expect(screen.getByLabelText('Cancelled')).toBeChecked()
     expect(screen.getByLabelText('Cancelled on')).toHaveValue('2026-10-16')
     expect(screen.getByLabelText('Cancellation fee ($)')).toHaveValue(150)
+  })
+})
+
+describe('GigForm — website visibility', () => {
+  const checkbox = () => screen.getByRole('checkbox', { name: "Show on the band's website" })
+
+  it('is on for a new gig', () => {
+    render(<GigForm venues={mockVenues} action={noopAction} />)
+    expect(checkbox()).toBeChecked()
+  })
+
+  it("starts from the gig's own setting when editing", () => {
+    render(<GigForm venues={mockVenues} gig={makeGig({ showOnPublicSite: false })} action={noopAction} />)
+    expect(checkbox()).not.toBeChecked()
   })
 })

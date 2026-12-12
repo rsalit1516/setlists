@@ -15,6 +15,9 @@ export type Venue = {
   id: string
   name: string
   address: string | null
+  city: string | null
+  state: string | null
+  postalCode: string | null
   notes: string | null
   isActive: boolean
   createdAt: Date
@@ -133,6 +136,21 @@ export type GigSummary = {
   _count: { musicians: number }
 }
 
+// What anyone on the internet can read (GET /api/public/bands/[slug]/gigs). Adding a field here
+// publishes it: never money, musicians, notes or setlists.
+export type PublicGig = {
+  date: string
+  startTime: string | null
+  endTime: string | null
+  venue: {
+    name: string
+    streetAddress: string | null
+    city: string | null
+    state: string | null
+    postalCode: string | null
+  }
+}
+
 export type GigMonthGroup = {
   key: string
   label: string
@@ -189,6 +207,7 @@ export type GigWithDetails = {
   otherRevenue: string | null
   cancelledAt: Date | null
   cancellationFee: string | null
+  showOnPublicSite: boolean
   venueId: string
   setlistId: string
   setlistCreatorId: string | null

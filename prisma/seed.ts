@@ -91,8 +91,8 @@ const setlistItems: [string, 'SOUNDCHECK' | 'MAIN' | 'ENCORE', number][] = [
 
 async function main() {
   const bands = [
-    { id: bandId, name: 'The Ruminators' },
-    { id: otherBandId, name: 'The Test Pilots' },
+    { id: bandId, name: 'The Ruminators', publicSlug: 'ruminators' },
+    { id: otherBandId, name: 'The Test Pilots', publicSlug: 'test-pilots' },
   ]
   for (const b of bands) {
     await prisma.band.upsert({ where: { id: b.id }, update: b, create: b })
@@ -165,7 +165,7 @@ async function main() {
   await prisma.song.upsert({ where: { id: privateSong.id }, update: privateSong, create: privateSong })
   await attachSong(otherBandId, privateSong.id, { status: 'READY', singer: 'Pat Pilot', keyboardRequired: false })
 
-  const venue = { id: 'seed-venue-1', name: 'The Test Tavern', address: '1 Fixture Lane', notes: 'Fake venue for the dev database', bandId }
+  const venue = { id: 'seed-venue-1', name: 'The Test Tavern', address: '1 Fixture Lane', city: 'Boca Raton', state: 'FL', postalCode: '33431', notes: 'Fake venue for the dev database', bandId }
   await prisma.venue.upsert({ where: { id: venue.id }, update: venue, create: venue })
 
   await prisma.setlist.upsert({
@@ -214,9 +214,33 @@ async function main() {
     await prisma.gigMusician.upsert({ where: { id: gm.id }, update: {}, create: gm })
   }
 
+  // One gig per case of the public feed: /api/public/bands/ruminators/gigs shows seed-gig-1 and
+  // seed-gig-public only. The second has no end time and a venue with no street address.
+  const backyard = { id: 'seed-venue-2', name: 'Placeholder Park', address: null, city: 'Coral Springs', state: 'FL', bandId }
+  await prisma.venue.upsert({ where: { id: backyard.id }, update: backyard, create: backyard })
+  const feedGigs = [
+    { key: 'public', days: 7, notes: 'Public: on the website.', showOnPublicSite: true, cancelledAt: null },
+    { key: 'hidden', days: 14, notes: 'Private party: not on the website.', showOnPublicSite: false, cancelledAt: null },
+    { key: 'cancelled', days: 21, notes: 'Cancelled: not on the website.', showOnPublicSite: true, cancelledAt: new Date() },
+  ]
+  for (const { key, days, ...fields } of feedGigs) {
+    const setlist = { id: `seed-setlist-${key}`, name: `Feed test: ${key}`, bandId }
+    await prisma.setlist.upsert({ where: { id: setlist.id }, update: {}, create: setlist })
+    const feedGig = {
+      id: `seed-gig-${key}`,
+      date: new Date(gigDate.getTime() + days * 24 * 60 * 60 * 1000),
+      startTime: '18:00',
+      bandId,
+      venueId: backyard.id,
+      setlistId: setlist.id,
+      ...fields,
+    }
+    await prisma.gig.upsert({ where: { id: feedGig.id }, update: feedGig, create: feedGig })
+  }
+
   const otherMusician = { id: 'seed-musician-other', name: 'Pat Pilot', bandId: otherBandId }
   await prisma.musician.upsert({ where: { id: otherMusician.id }, update: otherMusician, create: otherMusician })
-  const otherVenue = { id: 'seed-venue-other', name: 'The Hangar', address: '2 Fixture Lane', notes: 'Belongs to the second band', bandId: otherBandId }
+  const otherVenue = { id: 'seed-venue-other', name: 'The Hangar', address: '2 Fixture Lane', city: 'Delray Beach', state: 'FL', postalCode: '33444', notes: 'Belongs to the second band', bandId: otherBandId }
   await prisma.venue.upsert({ where: { id: otherVenue.id }, update: otherVenue, create: otherVenue })
   await prisma.setlist.upsert({
     where: { id: 'seed-setlist-other' },
@@ -268,7 +292,7 @@ async function main() {
   })
 
   console.log(
-    `Seeded ${songs.length + 1} songs, ${bands.length} bands, ${users.length} users, ${musicians.length + 1} musicians, 3 gigs on ${new URL(connectionString!).host}.`
+    `Seeded ${songs.length + 1} songs, ${bands.length} bands, ${users.length} users, ${musicians.length + 1} musicians, 6 gigs on ${new URL(connectionString!).host}.`
   )
 }
 

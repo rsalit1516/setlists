@@ -38,6 +38,11 @@ model Band {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // URL name of the band's public gig feed (docs/public-gig-feed.md). null = no public feed.
+  publicSlug String? @unique
+  // IANA name; decides which day is "today" for the feed.
+  timezone   String  @default("America/New_York")
+
   members    BandMember[]
   venues     Venue[]
   musicians  Musician[]
@@ -139,13 +144,17 @@ model Genre {
 }
 
 model Venue {
-  id        String   @id @default(cuid())
-  name      String
-  address   String?
-  notes     String?
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(cuid())
+  name       String
+  // Street line only; older rows may still hold the whole address.
+  address    String?
+  city       String?
+  state      String?
+  postalCode String?
+  notes      String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   bandId String @db.Uuid
   band   Band   @relation(fields: [bandId], references: [id])
@@ -217,6 +226,7 @@ model Gig {
   otherRevenue     Decimal?
   cancelledAt      DateTime?
   cancellationFee  Decimal?
+  showOnPublicSite Boolean   @default(true)
   isActive         Boolean   @default(true)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
