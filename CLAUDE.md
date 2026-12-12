@@ -126,7 +126,8 @@ This app must work on **desktop, tablet, and phone**. Always design mobile-first
     const { revision } = await searchParams
   ```
 - Use `<Suspense>` with a skeleton fallback around slow data; add a `loading.tsx` in the route folder for full-page loading states.
-- **Every band-owned query is scoped by band.** Pages, route handlers and actions call `getBandContext()` (`lib/band.ts`) to get the `bandId`, then pass it as the **first argument** to service functions (`getGigs(bandId)`, `getGig(bandId, id)`). Services filter on it; lookups by id use `findFirst({ where: { id, bandId } })` so another band's id returns `null` instead of data. Songs and genres are still global until #133.
+- **Every band-owned query is scoped by band.** Pages, route handlers and actions call `getBandContext()` (`lib/band.ts`) to get the `bandId`, then pass it as the **first argument** to service functions (`getGigs(bandId)`, `getGig(bandId, id)`). Services filter on it; lookups by id use `findFirst({ where: { id, bandId } })` so another band's id returns `null` instead of data.
+- **Songs are a band's catalog entry plus a shared row.** `getSongs(bandId, …)` / `getSong(bandId, id)` return the `Song` the UI knows, assembled by `resolveSong` (`lib/resolve-song.ts`) from the band's `BandSong` (status, singer, keyboard) and the shared `Song` (title, key, lyrics, charts). **A song's `id` in the UI is the `BandSong` id**, and so is `SetlistItem.songId` as the services return it; the real `Song.id` is only used inside actions (chart blob names, lyrics import). `Song.ownerBandId` null means master (everyone), set means private to that band. Genres are still global.
 - For parallel independent queries, initiate them without `await`, then `Promise.all`:
   ```ts
   const [songs, venues] = await Promise.all([getSongs(), getVenues()])
@@ -136,7 +137,7 @@ This app must work on **desktop, tablet, and phone**. Always design mobile-first
 
 - Put mutations in `actions.ts` files co-located with their route: `app/songs/actions.ts`.
 - Mark each function individually with `'use server'` **or** put `'use server'` at the top of the file.
-- **Ids from FormData or arguments are untrusted.** Before touching an existing row, get the band with `getBandContext()` and prove ownership with `lib/ownership.ts`: `assertOwned(entity, bandId, ...ids)` throws `NotFoundError` (use in actions that return `void`); `isOwned` / `areOwned` return a boolean (use in actions that return `{ error }` state, e.g. `return { error: 'Gig not found.' }`). Check foreign keys in the payload too (venue, setlist, musician ids). Creates stamp `bandId` from `getBandContext()`. Child rows (expense, gigMusician, setlistItem) inherit ownership through their parent. Songs and genres are global until #133 and are not checked.
+- **Ids from FormData or arguments are untrusted.** Before touching an existing row, get the band with `getBandContext()` and prove ownership with `lib/ownership.ts`: `assertOwned(entity, bandId, ...ids)` throws `NotFoundError` (use in actions that return `void`); `isOwned` / `areOwned` return a boolean (use in actions that return `{ error }` state, e.g. `return { error: 'Gig not found.' }`). Check foreign keys in the payload too (venue, setlist, musician ids). Creates stamp `bandId` from `getBandContext()`. Child rows (expense, gigMusician, setlistItem) inherit ownership through their parent. A song id from the browser is a `BandSong` id: check it with `assertOwned('bandSong', bandId, id)` (or look it up with `where: { id, bandId }`). Writes to the shared `Song` row are allowed only if `canEditSong(ctx, song)` (`lib/band.ts`): the band owns it, or it is a master song and the caller is a platform admin. Genres are global and unchecked.
 - After mutating, call `revalidatePath('/songs')` (or the relevant path) so the page re-renders fresh data.
 - For redirect-after-create flows, call `revalidatePath` then `redirect` — **nothing runs after `redirect`**.
 - Use `useActionState` in Client Components to show pending/error states.
@@ -155,6 +156,7 @@ This app must work on **desktop, tablet, and phone**. Always design mobile-first
 - **What to test**: service functions (unit), Server Actions (unit with mocked Prisma), and key interactive Client Components.
 - **What not to test**: plain layout/display Server Components that are just data → JSX — they have no logic to test.
 - **Mandatory coverage**: every new or changed function in `lib/services/*.ts` or `actions.ts` ships with corresponding test coverage in the same change (new tests for new logic, updated assertions for changed logic). Don't leave this for a follow-up — if a schema or behavior change touches a file with an existing `*.test.ts`, that test file is part of the change.
+- **Tenant isolation**: `lib/tenant-isolation.integration.test.ts` runs the real services/actions against a local Postgres with two bands (skipped unless `TENANT_TEST_DATABASE_URL` is set; localhost only; runs in CI's `isolation` job). When you add a band-owned table, service or action, extend it — see `docs/tenant-isolation-tests.md`.
 - Mock the Prisma singleton with `vi.mock('@/lib/db', () => ({ default: { song: { findMany: vi.fn(), ... } } }))`.
 - Run tests with `npm test`; run a single file with `npx vitest run <path>`.
 
