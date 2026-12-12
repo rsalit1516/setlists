@@ -241,17 +241,22 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
     }
 
     it("lists only the slug's own upcoming public gigs, soonest first", async () => {
-      await addGig('feed-ours', 'ours')
-      await addGig('feed-later', 'theirs', { date: new Date('2030-07-01T12:00:00Z') })
-      await addGig('feed-sooner', 'theirs')
-      await addGig('feed-hidden', 'theirs', { showOnPublicSite: false })
-      await addGig('feed-cancelled', 'theirs', { cancelledAt: new Date() })
-      await addGig('feed-deleted', 'theirs', { isActive: false })
+      const year = GIG_DATE.getFullYear()
+      const now = new Date(Date.UTC(year, 0, 3, 12))
+      const soonerDate = `${year}-06-01`
+      const laterDate = `${year}-07-01`
+      const date = new Date(`${soonerDate}T12:00:00Z`)
+      await addGig('feed-ours', 'ours', { date })
+      await addGig('feed-later', 'theirs', { date: new Date(`${laterDate}T12:00:00Z`) })
+      await addGig('feed-sooner', 'theirs', { date })
+      await addGig('feed-hidden', 'theirs', { date, showOnPublicSite: false })
+      await addGig('feed-cancelled', 'theirs', { date, cancelledAt: now })
+      await addGig('feed-deleted', 'theirs', { date, isActive: false })
       try {
-        const gigs = await services.publicGigs.getPublicGigs(`${P}theirs`)
+        const gigs = await services.publicGigs.getPublicGigs(`${P}theirs`, now)
         expect(gigs?.map((g) => [g.date, g.venue.name])).toEqual([
-          ['2030-06-01', 'Venue theirs'],
-          ['2030-07-01', 'Venue theirs'],
+          [soonerDate, 'Venue theirs'],
+          [laterDate, 'Venue theirs'],
         ])
       } finally {
         await prisma.gig.deleteMany({ where: { id: { startsWith: `${P}gig-feed-` } } })
