@@ -31,6 +31,6 @@
   "peacock.color": "#215732",
   "workbench.iconTheme": "vscode-modern-icons",
   "workbench.activityBar.autoHide": true,
-  "workbench.activityBar.compact": true,
+  "workbench.activityBar.compact": false,
   "workbench.colorTheme": "Dark+"
 }
