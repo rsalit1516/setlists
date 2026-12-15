@@ -301,10 +301,11 @@ export function GigForm({
               aria-describedby="showOnPublicSite-hint"
               className="size-4"
             />
-            Show on the band&apos;s website
+            Show the venue on the band&apos;s website
           </label>
           <p id="showOnPublicSite-hint" className="text-sm text-muted-foreground">
-            Publishes the date, time, and the venue&apos;s name and address. Uncheck for private parties.
+            The website lists the date and time either way. Checked, it also shows the venue&apos;s name and
+            address; unchecked, it says &ldquo;Private gig&rdquo;. Uncheck for private parties.
           </p>
         </div>
 

@@ -20,6 +20,7 @@ beforeEach(() => {
       date: new Date('2027-01-16T12:00:00Z'),
       startTime: '19:00',
       endTime: null,
+      showOnPublicSite: true,
       notes: 'secret',
       amountContracted: 800,
       musicians: [{ id: 'm-1' }],

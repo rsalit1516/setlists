@@ -214,13 +214,13 @@ async function main() {
     await prisma.gigMusician.upsert({ where: { id: gm.id }, update: {}, create: gm })
   }
 
-  // One gig per case of the public feed: /api/public/bands/ruminators/gigs shows seed-gig-1 and
-  // seed-gig-public only. The second has no end time and a venue with no street address.
+  // One gig per case of the public feed: /api/public/bands/ruminators/gigs shows seed-gig-1,
+  // seed-gig-public (no end time, no street address) and seed-gig-hidden as "Private gig".
   const backyard = { id: 'seed-venue-2', name: 'Placeholder Park', address: null, city: 'Coral Springs', state: 'FL', bandId }
   await prisma.venue.upsert({ where: { id: backyard.id }, update: backyard, create: backyard })
   const feedGigs = [
     { key: 'public', days: 7, notes: 'Public: on the website.', showOnPublicSite: true, cancelledAt: null },
-    { key: 'hidden', days: 14, notes: 'Private party: not on the website.', showOnPublicSite: false, cancelledAt: null },
+    { key: 'hidden', days: 14, notes: 'Private party: on the website as "Private gig".', showOnPublicSite: false, cancelledAt: null },
     { key: 'cancelled', days: 21, notes: 'Cancelled: not on the website.', showOnPublicSite: true, cancelledAt: new Date() },
   ]
   for (const { key, days, ...fields } of feedGigs) {

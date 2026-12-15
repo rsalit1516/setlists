@@ -240,22 +240,24 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
       })
     }
 
-    it("lists only the slug's own upcoming public gigs, soonest first", async () => {
+    it("lists only the slug's own upcoming gigs, private ones without their venue, soonest first", async () => {
       const year = GIG_DATE.getFullYear()
       const now = new Date(Date.UTC(year, 0, 3, 12))
       const soonerDate = `${year}-06-01`
+      const privateDate = `${year}-06-15`
       const laterDate = `${year}-07-01`
       const date = new Date(`${soonerDate}T12:00:00Z`)
       await addGig('feed-ours', 'ours', { date })
       await addGig('feed-later', 'theirs', { date: new Date(`${laterDate}T12:00:00Z`) })
       await addGig('feed-sooner', 'theirs', { date })
-      await addGig('feed-hidden', 'theirs', { date, showOnPublicSite: false })
+      await addGig('feed-hidden', 'theirs', { date: new Date(`${privateDate}T12:00:00Z`), showOnPublicSite: false })
       await addGig('feed-cancelled', 'theirs', { date, cancelledAt: now })
       await addGig('feed-deleted', 'theirs', { date, isActive: false })
       try {
         const gigs = await services.publicGigs.getPublicGigs(`${P}theirs`, now)
         expect(gigs?.map((g) => [g.date, g.venue.name])).toEqual([
           [soonerDate, 'Venue theirs'],
+          [privateDate, 'Private gig'],
           [laterDate, 'Venue theirs'],
         ])
       } finally {
