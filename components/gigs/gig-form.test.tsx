@@ -456,7 +456,7 @@ describe('GigForm — cancellation', () => {
 })
 
 describe('GigForm — website visibility', () => {
-  const checkbox = () => screen.getByRole('checkbox', { name: "Show on the band's website" })
+  const checkbox = () => screen.getByRole('checkbox', { name: "Show the venue on the band's website" })
 
   it('is on for a new gig', () => {
     render(<GigForm venues={mockVenues} action={noopAction} />)

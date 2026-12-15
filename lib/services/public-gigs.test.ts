@@ -15,6 +15,7 @@ const row = {
   date: new Date('2027-01-16T12:00:00Z'),
   startTime: '19:00',
   endTime: '23:00',
+  showOnPublicSite: true,
   notes: 'Load in through the kitchen',
   amountContracted: 800,
   tips: 60,
@@ -62,16 +63,33 @@ describe('getPublicGigs', () => {
       date: true,
       startTime: true,
       endTime: true,
+      showOnPublicSite: true,
       venue: { select: { name: true, address: true, city: true, state: true, postalCode: true } },
     })
   })
 
-  it("asks only for the band's upcoming, active, uncancelled gigs marked public, in date order", async () => {
+  it('lists a private gig by date and time only, with "Private gig" for the venue', async () => {
+    vi.mocked(prisma.gig.findMany).mockResolvedValue([{ ...row, showOnPublicSite: false }] as never)
+    const gigs = await getPublicGigs('ruminators', NOW)
+    expect(gigs).toEqual([
+      {
+        date: '2027-01-16',
+        startTime: '19:00',
+        endTime: '23:00',
+        venue: { name: 'Private gig', streetAddress: null, city: null, state: null, postalCode: null },
+      },
+    ])
+    const text = JSON.stringify(gigs)
+    for (const secret of ['Boca Tiki Bar', '2901 N Federal Hwy', 'Boca Raton', '33431']) {
+      expect(text).not.toContain(secret)
+    }
+  })
+
+  it("asks for the band's upcoming, active, uncancelled gigs, public or private, in date order", async () => {
     await getPublicGigs('ruminators', NOW)
     expect(query().where).toEqual({
       bandId: 'band-1',
       isActive: true,
-      showOnPublicSite: true,
       cancelledAt: null,
       date: { gte: new Date('2026-12-12T00:00:00Z') },
     })
