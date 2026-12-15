@@ -292,6 +292,23 @@ export function GigForm({
           </div>
         </div>
 
+        <div className="border-t pt-4">
+          <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              name="showOnPublicSite"
+              defaultChecked={gig?.showOnPublicSite ?? true}
+              aria-describedby="showOnPublicSite-hint"
+              className="size-4"
+            />
+            Show the venue on the band&apos;s website
+          </label>
+          <p id="showOnPublicSite-hint" className="text-sm text-muted-foreground">
+            The website lists the date and time either way. Checked, it also shows the venue&apos;s name and
+            address; unchecked, it says &ldquo;Private gig&rdquo;. Uncheck for private parties.
+          </p>
+        </div>
+
         {/* New Gig only: selections travel with the single Create Gig submit
             below, since there's no gig ID yet to bind a separate action to.
             Edit Gig gets its own Musicians section (see below) instead. */}

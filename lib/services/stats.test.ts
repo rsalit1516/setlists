@@ -19,7 +19,7 @@ vi.mock('@/lib/db', () => ({
     setlistItem: {
       findMany: vi.fn(),
     },
-    song: {
+    bandSong: {
       findMany: vi.fn(),
     },
     gig: {
@@ -30,7 +30,8 @@ vi.mock('@/lib/db', () => ({
 
 import prisma from '@/lib/db'
 
-type MockSetlistItem = { songId: string }
+// Setlist items carry the BandSong id; the tests keep calling it a "song id" for readability.
+type MockSetlistItem = { bandSongId: string }
 type MockSong = {
   id: string
   title: string
@@ -41,7 +42,7 @@ type MockSong = {
 type MockGigRow = { setlist: { items: MockSetlistItem[] } }
 
 function makeItem(songId = 'song-1'): MockSetlistItem {
-  return { songId }
+  return { bandSongId: songId }
 }
 
 function makeSong(overrides: Partial<MockSong> = {}): MockSong {
@@ -55,6 +56,26 @@ function makeSong(overrides: Partial<MockSong> = {}): MockSong {
   }
 }
 
+// What getSongs reads: the band's BandSong rows, each with its generic Song nested.
+function mockCatalog(songs: MockSong[]) {
+  const rows = songs.map((s) => ({
+    id: s.id,
+    status: 'READY',
+    singer: null,
+    keyboardRequired: false,
+    isActive: true,
+    updatedAt: s.updatedAt,
+    song: { title: s.title, artist: s.artist, key: s.key ?? null, isActive: true, updatedAt: s.updatedAt },
+  }))
+  vi.mocked(prisma.bandSong.findMany).mockResolvedValue(rows as never)
+}
+
+// What getMostPlayedSongs reads: BandSong ids with just the title/artist of their Song.
+function mockPlayed(songs: MockSong[]) {
+  const rows = songs.map((s) => ({ id: s.id, song: { title: s.title, artist: s.artist } }))
+  vi.mocked(prisma.bandSong.findMany).mockResolvedValue(rows as never)
+}
+
 // One row per gig, most-recent-first, matching the real orderBy: { date: 'desc' }.
 // `playedSongIds` is that gig's played songIds; pass [] for a gig with no matches.
 // Filler for "a gig that was actually performed" in position-based tests —
@@ -62,7 +83,7 @@ function makeSong(overrides: Partial<MockSong> = {}): MockSong {
 const F = ['filler']
 
 function makeGigs(...playedSongIds: string[][]): MockGigRow[] {
-  return playedSongIds.map((songIds) => ({ setlist: { items: songIds.map((songId) => ({ songId })) } }))
+  return playedSongIds.map((songIds) => ({ setlist: { items: songIds.map((bandSongId) => ({ bandSongId })) } }))
 }
 
 const NOW = new Date('2026-08-05T12:00:00')
@@ -111,13 +132,13 @@ beforeEach(() => vi.clearAllMocks())
 describe('getMostPlayedSongs', () => {
   it('only counts active, played, non-Soundcheck setlist items at active gigs', async () => {
     vi.mocked(prisma.setlistItem.findMany).mockResolvedValue([])
-    await getMostPlayedSongs()
+    await getMostPlayedSongs('band-1')
     type FindManyArgs = {
       where: {
         isActive: unknown
         wasPlayed: unknown
         section: unknown
-        setlist: { gig: { isActive: unknown } }
+        setlist: { bandId: unknown; gig: { isActive: unknown } }
       }
     }
     const call = vi.mocked(prisma.setlistItem.findMany).mock.calls[0][0] as unknown as FindManyArgs
@@ -127,9 +148,17 @@ describe('getMostPlayedSongs', () => {
     expect(call.where.setlist.gig.isActive).toBe(true)
   })
 
+  it("only counts plays from the given band's setlists", async () => {
+    vi.mocked(prisma.setlistItem.findMany).mockResolvedValue([])
+    await getMostPlayedSongs('band-2')
+    expect(prisma.setlistItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ setlist: expect.objectContaining({ bandId: 'band-2' }) }) })
+    )
+  })
+
   it('trusts wasPlayed rather than gig cancellation, so a fully cancelled gig contributes nothing', async () => {
     vi.mocked(prisma.setlistItem.findMany).mockResolvedValue([])
-    const result = await getMostPlayedSongs()
+    const result = await getMostPlayedSongs('band-1')
     expect(result).toEqual([])
     const call = vi.mocked(prisma.setlistItem.findMany).mock.calls[0][0] as unknown as {
       where: { setlist: { gig: Record<string, unknown> } }
@@ -144,11 +173,11 @@ describe('getMostPlayedSongs', () => {
       makeItem('song-1'),
       makeItem('song-2'),
     ] as never)
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockPlayed([
       makeSong({ id: 'song-1', title: 'A' }),
       makeSong({ id: 'song-2', title: 'B' }),
     ] as never)
-    const result = await getMostPlayedSongs()
+    const result = await getMostPlayedSongs('band-1')
     expect(result.map((s) => [s.songId, s.playCount])).toEqual([
       ['song-1', 1],
       ['song-2', 1],
@@ -157,9 +186,9 @@ describe('getMostPlayedSongs', () => {
 
   it('skips the song lookup entirely when nothing has been played', async () => {
     vi.mocked(prisma.setlistItem.findMany).mockResolvedValue([])
-    const result = await getMostPlayedSongs()
+    const result = await getMostPlayedSongs('band-1')
     expect(result).toEqual([])
-    expect(prisma.song.findMany).not.toHaveBeenCalled()
+    expect(prisma.bandSong.findMany).not.toHaveBeenCalled()
   })
 
   it('counts one play per matching setlist item, per song', async () => {
@@ -168,11 +197,11 @@ describe('getMostPlayedSongs', () => {
       makeItem('song-1'),
       makeItem('song-2'),
     ] as never)
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockPlayed([
       makeSong({ id: 'song-1' }),
       makeSong({ id: 'song-2', title: 'Scarlet Begonias' }),
     ] as never)
-    const result = await getMostPlayedSongs()
+    const result = await getMostPlayedSongs('band-1')
     expect(result.find((s) => s.songId === 'song-1')?.playCount).toBe(2)
     expect(result.find((s) => s.songId === 'song-2')?.playCount).toBe(1)
   })
@@ -182,8 +211,8 @@ describe('getMostPlayedSongs', () => {
     // query's `section: { not: 'SOUNDCHECK' }` filter means only the Main
     // row is ever returned here, so playCount is 1, not 3.
     vi.mocked(prisma.setlistItem.findMany).mockResolvedValue([makeItem('song-1')] as never)
-    vi.mocked(prisma.song.findMany).mockResolvedValue([makeSong({ id: 'song-1' })] as never)
-    const result = await getMostPlayedSongs()
+    mockPlayed([makeSong({ id: 'song-1' })] as never)
+    const result = await getMostPlayedSongs('band-1')
     expect(result.find((s) => s.songId === 'song-1')?.playCount).toBe(1)
   })
 
@@ -194,11 +223,11 @@ describe('getMostPlayedSongs', () => {
       makeItem('song-2'),
       makeItem('song-2'),
     ] as never)
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockPlayed([
       makeSong({ id: 'song-1' }),
       makeSong({ id: 'song-2', title: 'Scarlet Begonias' }),
     ] as never)
-    const result = await getMostPlayedSongs()
+    const result = await getMostPlayedSongs('band-1')
     expect(result.map((s) => s.songId)).toEqual(['song-2', 'song-1'])
   })
 
@@ -207,11 +236,11 @@ describe('getMostPlayedSongs', () => {
       makeItem('song-z'),
       makeItem('song-a'),
     ] as never)
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockPlayed([
       makeSong({ id: 'song-z', title: 'Zzz Song' }),
       makeSong({ id: 'song-a', title: 'Aaa Song' }),
     ] as never)
-    const result = await getMostPlayedSongs()
+    const result = await getMostPlayedSongs('band-1')
     expect(result.map((s) => s.songId)).toEqual(['song-a', 'song-z'])
   })
 
@@ -221,12 +250,12 @@ describe('getMostPlayedSongs', () => {
       makeItem('song-2'),
       makeItem('song-3'),
     ] as never)
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockPlayed([
       makeSong({ id: 'song-1', title: 'A' }),
       makeSong({ id: 'song-2', title: 'B' }),
       makeSong({ id: 'song-3', title: 'C' }),
     ] as never)
-    const result = await getMostPlayedSongs(2)
+    const result = await getMostPlayedSongs('band-1', 2)
     expect(result).toHaveLength(2)
   })
 
@@ -234,42 +263,43 @@ describe('getMostPlayedSongs', () => {
     vi.mocked(prisma.setlistItem.findMany).mockResolvedValue(
       Array.from({ length: 15 }, (_, i) => makeItem(`song-${i}`)) as never
     )
-    vi.mocked(prisma.song.findMany).mockResolvedValue(
+    mockPlayed(
       Array.from({ length: 15 }, (_, i) => makeSong({ id: `song-${i}`, title: `Song ${i}` })) as never
     )
-    const result = await getMostPlayedSongs()
+    const result = await getMostPlayedSongs('band-1')
     expect(result).toHaveLength(10)
   })
 })
 
 describe('getReadySongsNeverPlayed', () => {
-  it('only fetches active READY songs', async () => {
+  it("only fetches the band's active READY songs", async () => {
     vi.mocked(prisma.setlistItem.findMany).mockResolvedValue([])
-    vi.mocked(prisma.song.findMany).mockResolvedValue([])
-    await getReadySongsNeverPlayed()
-    type FindManyArgs = { where: { isActive: unknown; status: unknown } }
-    const call = vi.mocked(prisma.song.findMany).mock.calls[0][0] as unknown as FindManyArgs
+    mockCatalog([])
+    await getReadySongsNeverPlayed('band-1')
+    type FindManyArgs = { where: { bandId: unknown; isActive: unknown; status: unknown } }
+    const call = vi.mocked(prisma.bandSong.findMany).mock.calls[0][0] as unknown as FindManyArgs
+    expect(call.where.bandId).toBe('band-1')
     expect(call.where.isActive).toBe(true)
     expect(call.where.status).toBe('READY')
   })
 
   it('excludes songs that were played at an active gig', async () => {
     vi.mocked(prisma.setlistItem.findMany).mockResolvedValue([makeItem('song-1')] as never)
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-1', title: 'Played Song' }),
       makeSong({ id: 'song-2', title: 'Never Played Song' }),
     ] as never)
-    const result = await getReadySongsNeverPlayed()
+    const result = await getReadySongsNeverPlayed('band-1')
     expect(result.map((s) => s.songId)).toEqual(['song-2'])
   })
 
   it('returns all active READY songs when none have been played', async () => {
     vi.mocked(prisma.setlistItem.findMany).mockResolvedValue([])
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-1', title: 'A' }),
       makeSong({ id: 'song-2', title: 'B' }),
     ] as never)
-    const result = await getReadySongsNeverPlayed()
+    const result = await getReadySongsNeverPlayed('band-1')
     expect(result).toHaveLength(2)
   })
 
@@ -278,10 +308,10 @@ describe('getReadySongsNeverPlayed', () => {
     // 'SOUNDCHECK' }` filter means it never shows up in the play-count rows —
     // it should surface here as never played, not be excluded.
     vi.mocked(prisma.setlistItem.findMany).mockResolvedValue([])
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-1', title: 'Soundcheck Only' }),
     ] as never)
-    const result = await getReadySongsNeverPlayed()
+    const result = await getReadySongsNeverPlayed('band-1')
     expect(result.map((s) => s.songId)).toEqual(['song-1'])
   })
 
@@ -290,30 +320,30 @@ describe('getReadySongsNeverPlayed', () => {
       makeItem('song-1'),
       makeItem('song-2'),
     ] as never)
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-1' }),
       makeSong({ id: 'song-2' }),
     ] as never)
-    const result = await getReadySongsNeverPlayed()
+    const result = await getReadySongsNeverPlayed('band-1')
     expect(result).toEqual([])
   })
 
   it('preserves the alphabetical order returned by getSongs', async () => {
     vi.mocked(prisma.setlistItem.findMany).mockResolvedValue([])
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-a', title: 'Aaa Song' }),
       makeSong({ id: 'song-z', title: 'Zzz Song' }),
     ] as never)
-    const result = await getReadySongsNeverPlayed()
+    const result = await getReadySongsNeverPlayed('band-1')
     expect(result.map((s) => s.title)).toEqual(['Aaa Song', 'Zzz Song'])
   })
 
   it('includes title, artist, and key for each song', async () => {
     vi.mocked(prisma.setlistItem.findMany).mockResolvedValue([])
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-1', title: 'Fire on the Mountain', artist: 'Grateful Dead', key: 'F#m' }),
     ] as never)
-    const result = await getReadySongsNeverPlayed()
+    const result = await getReadySongsNeverPlayed('band-1')
     expect(result[0]).toEqual({
       songId: 'song-1',
       title: 'Fire on the Mountain',
@@ -326,10 +356,11 @@ describe('getReadySongsNeverPlayed', () => {
 describe('getStaleReadySongs', () => {
   it('only considers active, past gigs, most-recent-first', async () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([])
-    vi.mocked(prisma.song.findMany).mockResolvedValue([])
-    await getStaleReadySongs()
-    type FindManyArgs = { where: { isActive: unknown; date: { lte: unknown } }; orderBy: { date: unknown } }
+    mockCatalog([])
+    await getStaleReadySongs('band-1')
+    type FindManyArgs = { where: { bandId: unknown; isActive: unknown; date: { lte: unknown } }; orderBy: { date: unknown } }
     const call = vi.mocked(prisma.gig.findMany).mock.calls[0][0] as unknown as FindManyArgs
+    expect(call.where.bandId).toBe('band-1')
     expect(call.where.isActive).toBe(true)
     expect(call.where.date.lte).toBeInstanceOf(Date)
     expect(call.orderBy.date).toBe('desc')
@@ -337,8 +368,8 @@ describe('getStaleReadySongs', () => {
 
   it('only considers active, played, non-Soundcheck setlist items when computing last-played', async () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([])
-    vi.mocked(prisma.song.findMany).mockResolvedValue([])
-    await getStaleReadySongs()
+    mockCatalog([])
+    await getStaleReadySongs('band-1')
     type FindManyArgs = {
       select: {
         setlist: { select: { items: { where: { isActive: unknown; wasPlayed: unknown; section: unknown } } } }
@@ -356,8 +387,8 @@ describe('getStaleReadySongs', () => {
     // soundcheck-only play never appears in a gig's items here — same shape
     // as a song that was never played at all.
     vi.mocked(prisma.gig.findMany).mockResolvedValue(makeGigs([], []) as never)
-    vi.mocked(prisma.song.findMany).mockResolvedValue([makeSong({ id: 'song-1' })] as never)
-    const result = await getStaleReadySongs()
+    mockCatalog([makeSong({ id: 'song-1' })] as never)
+    const result = await getStaleReadySongs('band-1')
     expect(result[0].gigsSinceLastPlayed).toBeNull()
   })
 
@@ -366,8 +397,8 @@ describe('getStaleReadySongs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue(
       makeGigs(F, F, F, F, F, ['song-1'], F, F, F, F) as never
     )
-    vi.mocked(prisma.song.findMany).mockResolvedValue([makeSong({ id: 'song-1' })] as never)
-    const result = await getStaleReadySongs()
+    mockCatalog([makeSong({ id: 'song-1' })] as never)
+    const result = await getStaleReadySongs('band-1')
     expect(result).toEqual([])
   })
 
@@ -376,8 +407,8 @@ describe('getStaleReadySongs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue(
       makeGigs(F, F, F, F, F, F, F, F, F, F, ['song-1']) as never
     )
-    vi.mocked(prisma.song.findMany).mockResolvedValue([makeSong({ id: 'song-1' })] as never)
-    const result = await getStaleReadySongs()
+    mockCatalog([makeSong({ id: 'song-1' })] as never)
+    const result = await getStaleReadySongs('band-1')
     expect(result).toEqual([
       { songId: 'song-1', title: 'Fire on the Mountain', artist: 'Grateful Dead', key: null, gigsSinceLastPlayed: 10 },
     ])
@@ -385,8 +416,8 @@ describe('getStaleReadySongs', () => {
 
   it('includes a Ready song that has never been played, with gigsSinceLastPlayed null', async () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue(makeGigs([], []) as never)
-    vi.mocked(prisma.song.findMany).mockResolvedValue([makeSong({ id: 'song-1' })] as never)
-    const result = await getStaleReadySongs()
+    mockCatalog([makeSong({ id: 'song-1' })] as never)
+    const result = await getStaleReadySongs('band-1')
     expect(result[0].gigsSinceLastPlayed).toBeNull()
   })
 
@@ -395,11 +426,11 @@ describe('getStaleReadySongs', () => {
       // index 0..14; song-a last played at index 12, song-b at index 15 (never, i.e. absent)
       makeGigs(...Array.from({ length: 13 }, (_, i) => (i === 12 ? ['song-a'] : F))) as never
     )
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-a', title: 'A Song' }),
       makeSong({ id: 'song-b', title: 'B Song' }),
     ] as never)
-    const result = await getStaleReadySongs()
+    const result = await getStaleReadySongs('band-1')
     expect(result.map((s) => s.songId)).toEqual(['song-b', 'song-a'])
   })
 
@@ -407,11 +438,11 @@ describe('getStaleReadySongs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue(
       makeGigs(...Array.from({ length: 13 }, (_, i) => (i === 12 ? ['song-z', 'song-a'] : F))) as never
     )
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-z', title: 'Zzz Song' }),
       makeSong({ id: 'song-a', title: 'Aaa Song' }),
     ] as never)
-    const result = await getStaleReadySongs()
+    const result = await getStaleReadySongs('band-1')
     expect(result.map((s) => s.songId)).toEqual(['song-a', 'song-z'])
   })
 
@@ -420,9 +451,9 @@ describe('getStaleReadySongs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue(
       makeGigs(F, F, ['song-1'], F, F) as never
     )
-    vi.mocked(prisma.song.findMany).mockResolvedValue([makeSong({ id: 'song-1' })] as never)
-    expect(await getStaleReadySongs(3)).toEqual([])
-    expect((await getStaleReadySongs(2))[0]?.songId).toBe('song-1')
+    mockCatalog([makeSong({ id: 'song-1' })] as never)
+    expect(await getStaleReadySongs('band-1', 3)).toEqual([])
+    expect((await getStaleReadySongs('band-1', 2))[0]?.songId).toBe('song-1')
   })
 
   it('skips gigs with no played songs (cancelled / rained out) when counting gigs since last played', async () => {
@@ -431,9 +462,9 @@ describe('getStaleReadySongs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue(
       makeGigs([], [], [], [], F, [], [], [], [], [], [], F, ['song-1']) as never
     )
-    vi.mocked(prisma.song.findMany).mockResolvedValue([makeSong({ id: 'song-1' })] as never)
-    expect(await getStaleReadySongs()).toEqual([])
-    expect((await getStaleReadySongs(2))[0]).toMatchObject({ songId: 'song-1', gigsSinceLastPlayed: 2 })
+    mockCatalog([makeSong({ id: 'song-1' })] as never)
+    expect(await getStaleReadySongs('band-1')).toEqual([])
+    expect((await getStaleReadySongs('band-1', 2))[0]).toMatchObject({ songId: 'song-1', gigsSinceLastPlayed: 2 })
   })
 
   it('keeps the plays from a partially played cancelled gig in the sequence', async () => {
@@ -441,8 +472,8 @@ describe('getStaleReadySongs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue(
       makeGigs(['song-2'], ['song-1']) as never
     )
-    vi.mocked(prisma.song.findMany).mockResolvedValue([makeSong({ id: 'song-1' })] as never)
-    expect((await getStaleReadySongs(1))[0]).toMatchObject({ songId: 'song-1', gigsSinceLastPlayed: 1 })
+    mockCatalog([makeSong({ id: 'song-1' })] as never)
+    expect((await getStaleReadySongs('band-1', 1))[0]).toMatchObject({ songId: 'song-1', gigsSinceLastPlayed: 1 })
   })
 
   it('defaults gigWindow to DEFAULT_STALE_GIG_WINDOW', async () => {
@@ -451,56 +482,57 @@ describe('getStaleReadySongs', () => {
 })
 
 describe('getStaleInProgressSongs', () => {
-  it('only fetches active IN_PROGRESS songs', async () => {
-    vi.mocked(prisma.song.findMany).mockResolvedValue([])
-    await getStaleInProgressSongs(DEFAULT_STALE_DAYS_THRESHOLD, NOW)
-    type FindManyArgs = { where: { isActive: unknown; status: unknown } }
-    const call = vi.mocked(prisma.song.findMany).mock.calls[0][0] as unknown as FindManyArgs
+  it("only fetches the band's active IN_PROGRESS songs", async () => {
+    mockCatalog([])
+    await getStaleInProgressSongs('band-1', DEFAULT_STALE_DAYS_THRESHOLD, NOW)
+    type FindManyArgs = { where: { bandId: unknown; isActive: unknown; status: unknown } }
+    const call = vi.mocked(prisma.bandSong.findMany).mock.calls[0][0] as unknown as FindManyArgs
+    expect(call.where.bandId).toBe('band-1')
     expect(call.where.isActive).toBe(true)
     expect(call.where.status).toBe('IN_PROGRESS')
   })
 
   it('excludes a song updated within the threshold', async () => {
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-1', updatedAt: daysAgo(30) }),
     ] as never)
-    const result = await getStaleInProgressSongs(60, NOW)
+    const result = await getStaleInProgressSongs('band-1', 60, NOW)
     expect(result).toEqual([])
   })
 
   it('includes a song updated exactly at the threshold boundary', async () => {
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-1', updatedAt: daysAgo(60) }),
     ] as never)
-    const result = await getStaleInProgressSongs(60, NOW)
+    const result = await getStaleInProgressSongs('band-1', 60, NOW)
     expect(result).toHaveLength(1)
     expect(result[0].daysSinceUpdate).toBe(60)
   })
 
   it('includes a song updated well before the threshold', async () => {
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-1', updatedAt: daysAgo(120) }),
     ] as never)
-    const result = await getStaleInProgressSongs(60, NOW)
+    const result = await getStaleInProgressSongs('band-1', 60, NOW)
     expect(result[0].daysSinceUpdate).toBe(120)
   })
 
   it('sorts oldest-first', async () => {
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-recent', title: 'Recent', updatedAt: daysAgo(70) }),
       makeSong({ id: 'song-ancient', title: 'Ancient', updatedAt: daysAgo(300) }),
       makeSong({ id: 'song-mid', title: 'Mid', updatedAt: daysAgo(150) }),
     ] as never)
-    const result = await getStaleInProgressSongs(60, NOW)
+    const result = await getStaleInProgressSongs('band-1', 60, NOW)
     expect(result.map((s) => s.songId)).toEqual(['song-ancient', 'song-mid', 'song-recent'])
   })
 
   it('respects a custom daysThreshold', async () => {
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-1', updatedAt: daysAgo(10) }),
     ] as never)
-    expect(await getStaleInProgressSongs(30, NOW)).toEqual([])
-    const result = await getStaleInProgressSongs(5, NOW)
+    expect(await getStaleInProgressSongs('band-1', 30, NOW)).toEqual([])
+    const result = await getStaleInProgressSongs('band-1', 5, NOW)
     expect(result).toHaveLength(1)
   })
 
@@ -509,10 +541,10 @@ describe('getStaleInProgressSongs', () => {
   })
 
   it('returns an empty list when there are no stale songs', async () => {
-    vi.mocked(prisma.song.findMany).mockResolvedValue([
+    mockCatalog([
       makeSong({ id: 'song-1', updatedAt: daysAgo(1) }),
     ] as never)
-    const result = await getStaleInProgressSongs(60, NOW)
+    const result = await getStaleInProgressSongs('band-1', 60, NOW)
     expect(result).toEqual([])
   })
 })
@@ -520,12 +552,13 @@ describe('getStaleInProgressSongs', () => {
 describe('getUnpaidGigs', () => {
   it('only fetches active past gigs with a contracted amount or cancellation fee, oldest-first', async () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([])
-    await getUnpaidGigs(NOW)
+    await getUnpaidGigs('band-1', NOW)
     type FindManyArgs = {
-      where: { isActive: unknown; date: { lte: unknown }; OR: unknown }
+      where: { bandId: unknown; isActive: unknown; date: { lte: unknown }; OR: unknown }
       orderBy: { date: unknown }
     }
     const call = vi.mocked(prisma.gig.findMany).mock.calls[0][0] as unknown as FindManyArgs
+    expect(call.where.bandId).toBe('band-1')
     expect(call.where.isActive).toBe(true)
     expect(call.where.date.lte).toBe(NOW)
     expect(call.where.OR).toEqual([{ amountContracted: { not: null } }, { cancellationFee: { not: null } }])
@@ -536,7 +569,7 @@ describe('getUnpaidGigs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([
       makeGig({ amountContracted: '800.00', amountPaid: null }),
     ] as never)
-    const result = await getUnpaidGigs(NOW)
+    const result = await getUnpaidGigs('band-1', NOW)
     expect(result).toEqual([
       {
         id: 'gig-1',
@@ -555,7 +588,7 @@ describe('getUnpaidGigs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([
       makeGig({ amountContracted: '800.00', amountPaid: '300.00' }),
     ] as never)
-    const result = await getUnpaidGigs(NOW)
+    const result = await getUnpaidGigs('band-1', NOW)
     expect(result[0].paidStatus).toBe('partial')
     expect(result[0].outstandingBalance).toBe(500)
   })
@@ -564,7 +597,7 @@ describe('getUnpaidGigs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([
       makeGig({ amountContracted: '800.00', amountPaid: '800.00' }),
     ] as never)
-    const result = await getUnpaidGigs(NOW)
+    const result = await getUnpaidGigs('band-1', NOW)
     expect(result).toEqual([])
   })
 
@@ -572,7 +605,7 @@ describe('getUnpaidGigs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([
       makeGig({ amountContracted: '800.00', amountPaid: '900.00' }),
     ] as never)
-    const result = await getUnpaidGigs(NOW)
+    const result = await getUnpaidGigs('band-1', NOW)
     expect(result).toEqual([])
   })
 
@@ -580,7 +613,7 @@ describe('getUnpaidGigs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([
       makeGig({ amountContracted: '800.00', amountPaid: '0.00' }),
     ] as never)
-    const result = await getUnpaidGigs(NOW)
+    const result = await getUnpaidGigs('band-1', NOW)
     expect(result[0].paidStatus).toBe('unpaid')
   })
 
@@ -589,7 +622,7 @@ describe('getUnpaidGigs', () => {
       makeGig({ id: 'gig-old', date: new Date('2026-01-01T12:00:00') }),
       makeGig({ id: 'gig-new', date: new Date('2026-06-01T12:00:00') }),
     ] as never)
-    const result = await getUnpaidGigs(NOW)
+    const result = await getUnpaidGigs('band-1', NOW)
     expect(result.map((g) => g.id)).toEqual(['gig-old', 'gig-new'])
   })
 
@@ -597,7 +630,7 @@ describe('getUnpaidGigs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([
       makeGig({ amountContracted: '800.00', cancelledAt: new Date('2026-05-15T12:00:00'), cancellationFee: '400.00' }),
     ] as never)
-    const result = await getUnpaidGigs(NOW)
+    const result = await getUnpaidGigs('band-1', NOW)
     expect(result).toHaveLength(1)
     expect(result[0].expectedAmount).toBe('400.00')
     expect(result[0].isCancelled).toBe(true)
@@ -609,19 +642,19 @@ describe('getUnpaidGigs', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([
       makeGig({ cancelledAt: new Date('2026-05-15T12:00:00'), cancellationFee: '400.00', amountPaid: '400.00' }),
     ] as never)
-    expect(await getUnpaidGigs(NOW)).toEqual([])
+    expect(await getUnpaidGigs('band-1', NOW)).toEqual([])
   })
 
   it('never lists a cancelled gig with no fee, even if it has a contracted amount', async () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([
       makeGig({ amountContracted: '800.00', cancelledAt: new Date('2026-05-15T12:00:00'), cancellationFee: null }),
     ] as never)
-    expect(await getUnpaidGigs(NOW)).toEqual([])
+    expect(await getUnpaidGigs('band-1', NOW)).toEqual([])
   })
 
   it('returns an empty list when nothing is owed', async () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([])
-    const result = await getUnpaidGigs(NOW)
+    const result = await getUnpaidGigs('band-1', NOW)
     expect(result).toEqual([])
   })
 })
@@ -629,12 +662,13 @@ describe('getUnpaidGigs', () => {
 describe('getScheduleGaps', () => {
   it('only fetches active gigs from today through the lookahead window, ascending', async () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([])
-    await getScheduleGaps(1, 14, NOW)
+    await getScheduleGaps('band-1', 1, 14, NOW)
     type FindManyArgs = {
-      where: { isActive: unknown; date: { gte: unknown; lte: unknown } }
+      where: { bandId: unknown; isActive: unknown; date: { gte: unknown; lte: unknown } }
       orderBy: { date: unknown }
     }
     const call = vi.mocked(prisma.gig.findMany).mock.calls[0][0] as unknown as FindManyArgs
+    expect(call.where.bandId).toBe('band-1')
     expect(call.where.isActive).toBe(true)
     expect(call.where.date.gte).toBe(NOW)
     expect(call.where.date.lte).toEqual(new Date('2026-09-05T12:00:00'))
@@ -643,7 +677,7 @@ describe('getScheduleGaps', () => {
 
   it('excludes cancelled gigs so they cannot hide an open stretch of calendar', async () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([])
-    await getScheduleGaps(1, 14, NOW)
+    await getScheduleGaps('band-1', 1, 14, NOW)
     type FindManyArgs = { where: { cancelledAt: unknown } }
     const call = vi.mocked(prisma.gig.findMany).mock.calls[0][0] as unknown as FindManyArgs
     expect(call.where.cancelledAt).toBeNull()
@@ -654,7 +688,7 @@ describe('getScheduleGaps', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([
       makeUpcomingGig({ id: 'gig-2', date: daysFromNow(30), venue: { name: 'Venue B' } }),
     ] as never)
-    const result = await getScheduleGaps(2, 14, NOW)
+    const result = await getScheduleGaps('band-1', 2, 14, NOW)
     expect(result[0]).toEqual({
       from: { type: 'today' },
       to: { type: 'gig', gigId: 'gig-2', venueName: 'Venue B', date: daysFromNow(30) },
@@ -664,7 +698,7 @@ describe('getScheduleGaps', () => {
 
   it('flags an open-ended gap from today when nothing is scheduled at all', async () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([])
-    const result = await getScheduleGaps(1, 14, NOW)
+    const result = await getScheduleGaps('band-1', 1, 14, NOW)
     expect(result).toEqual([{ from: { type: 'today' }, to: { type: 'open' }, days: 31 }])
   })
 
@@ -672,7 +706,7 @@ describe('getScheduleGaps', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([
       makeUpcomingGig({ id: 'gig-1', date: daysFromNow(5), venue: { name: 'The Jazz Club' } }),
     ] as never)
-    const result = await getScheduleGaps(1, 14, NOW)
+    const result = await getScheduleGaps('band-1', 1, 14, NOW)
     expect(result).toEqual([
       {
         from: { type: 'gig', gigId: 'gig-1', venueName: 'The Jazz Club', date: daysFromNow(5) },
@@ -687,7 +721,7 @@ describe('getScheduleGaps', () => {
       makeUpcomingGig({ id: 'gig-1', date: daysFromNow(2), venue: { name: 'Venue A' } }),
       makeUpcomingGig({ id: 'gig-2', date: daysFromNow(20), venue: { name: 'Venue B' } }),
     ] as never)
-    const result = await getScheduleGaps(1, 14, NOW)
+    const result = await getScheduleGaps('band-1', 1, 14, NOW)
     expect(result).toEqual([
       {
         from: { type: 'gig', gigId: 'gig-1', venueName: 'Venue A', date: daysFromNow(2) },
@@ -701,7 +735,7 @@ describe('getScheduleGaps', () => {
     vi.mocked(prisma.gig.findMany).mockResolvedValue([
       makeUpcomingGig({ id: 'gig-1', date: daysFromNow(20), venue: { name: 'Venue A' } }),
     ] as never)
-    const result = await getScheduleGaps(1, 14, NOW)
+    const result = await getScheduleGaps('band-1', 1, 14, NOW)
     expect(result[0]).toEqual({
       from: { type: 'today' },
       to: { type: 'gig', gigId: 'gig-1', venueName: 'Venue A', date: daysFromNow(20) },
@@ -714,7 +748,7 @@ describe('getScheduleGaps', () => {
       makeUpcomingGig({ id: 'gig-1', date: daysFromNow(5) }),
       makeUpcomingGig({ id: 'gig-2', date: daysFromNow(19) }),
     ] as never)
-    const result = await getScheduleGaps(1, 14, NOW)
+    const result = await getScheduleGaps('band-1', 1, 14, NOW)
     expect(result).toEqual([])
   })
 
@@ -723,7 +757,7 @@ describe('getScheduleGaps', () => {
       makeUpcomingGig({ id: 'gig-1', date: daysFromNow(5) }),
       makeUpcomingGig({ id: 'gig-2', date: daysFromNow(20) }),
     ] as never)
-    const result = await getScheduleGaps(1, 14, NOW)
+    const result = await getScheduleGaps('band-1', 1, 14, NOW)
     expect(result).toHaveLength(1)
     expect(result[0].days).toBe(15)
   })
@@ -734,7 +768,7 @@ describe('getScheduleGaps', () => {
       makeUpcomingGig({ id: 'gig-2', date: daysFromNow(15) }),
       makeUpcomingGig({ id: 'gig-3', date: daysFromNow(25) }),
     ] as never)
-    const result = await getScheduleGaps(1, 14, NOW)
+    const result = await getScheduleGaps('band-1', 1, 14, NOW)
     expect(result).toEqual([])
   })
 
@@ -743,7 +777,7 @@ describe('getScheduleGaps', () => {
       makeUpcomingGig({ id: 'gig-1', date: daysFromNow(20), venue: { name: 'Venue A' } }),
     ] as never)
     // lookaheadMonths=2 -> windowEnd = 61 days out; today->gig=20 (flagged), gig->end=41 (flagged)
-    const result = await getScheduleGaps(2, 14, NOW)
+    const result = await getScheduleGaps('band-1', 2, 14, NOW)
     expect(result).toHaveLength(2)
     expect(result[0].from).toEqual({ type: 'today' })
     expect(result[0].to).toMatchObject({ type: 'gig', gigId: 'gig-1' })

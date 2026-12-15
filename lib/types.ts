@@ -2,6 +2,8 @@ export type SongStatus = 'READY' | 'IN_PROGRESS' | 'WISH' | 'SHELVED'
 export type LyricsSource = 'MANUAL' | 'IMPORTED'
 export type SetSection ='SOUNDCHECK' | 'MAIN' | 'ENCORE'
 
+export type MemberRole = 'ADMIN' | 'MEMBER' | 'VIEWER'
+
 export const SONG_STATUS_LABELS: Record<SongStatus, string> = {
   READY: 'Ready',
   IN_PROGRESS: 'In Progress',
@@ -13,6 +15,9 @@ export type Venue = {
   id: string
   name: string
   address: string | null
+  city: string | null
+  state: string | null
+  postalCode: string | null
   notes: string | null
   isActive: boolean
   createdAt: Date
@@ -83,12 +88,14 @@ export type Song = {
   lyricsSource: LyricsSource | null
   lyricsSourceUrl: string | null
   lyricsImportedAt: Date | null
+  lyricsUpdatedAt: Date | null
   chartFileUrl: string | null
   chartFileType: string | null
   chartFileName: string | null
   isActive: boolean
   createdAt: Date
   updatedAt: Date
+  ownerBandId: string | null
   genres: Genre[]
 }
 
@@ -127,6 +134,21 @@ export type GigSummary = {
   setlist: { name: string }
   setlistCreator: { name: string } | null
   _count: { musicians: number }
+}
+
+// What anyone on the internet can read (GET /api/public/bands/[slug]/gigs). Adding a field here
+// publishes it: never money, musicians, notes or setlists.
+export type PublicGig = {
+  date: string
+  startTime: string | null
+  endTime: string | null
+  venue: {
+    name: string
+    streetAddress: string | null
+    city: string | null
+    state: string | null
+    postalCode: string | null
+  }
 }
 
 export type GigMonthGroup = {
@@ -185,6 +207,7 @@ export type GigWithDetails = {
   otherRevenue: string | null
   cancelledAt: Date | null
   cancellationFee: string | null
+  showOnPublicSite: boolean
   venueId: string
   setlistId: string
   setlistCreatorId: string | null

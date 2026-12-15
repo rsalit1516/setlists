@@ -20,10 +20,29 @@ const genres = [
   { id: 'seed-genre-funk', name: 'Funk' },
 ]
 
+// The first band is the one the add_band_tenancy migration creates; the second exists only so
+// tenant-isolation bugs show up on the dev site.
+const bandId = '01900000-0000-7000-8000-000000000001'
+const otherBandId = '01900000-0000-7000-8000-0000000000a2'
+
+// Logins for when sign-in lands (#140): one admin per band, plus a user in both bands to
+// exercise the band switcher.
+const users = [
+  { id: '01900000-0000-7000-8000-0000000000b1', email: 'ruminators.admin@example.com', name: 'Ruminators Admin' },
+  { id: '01900000-0000-7000-8000-0000000000b2', email: 'pilots.admin@example.com', name: 'Test Pilots Admin' },
+  { id: '01900000-0000-7000-8000-0000000000b3', email: 'both.bands@example.com', name: 'Casey Both' },
+]
+const memberships = [
+  { id: '01900000-0000-7000-8000-0000000000c1', userId: users[0].id, bandId, role: 'ADMIN' as const },
+  { id: '01900000-0000-7000-8000-0000000000c2', userId: users[1].id, bandId: otherBandId, role: 'ADMIN' as const },
+  { id: '01900000-0000-7000-8000-0000000000c3', userId: users[2].id, bandId, role: 'MEMBER' as const },
+  { id: '01900000-0000-7000-8000-0000000000c4', userId: users[2].id, bandId: otherBandId, role: 'MEMBER' as const },
+]
+
 const musicians = [
-  { id: 'seed-musician-drums', name: 'Dana Drummer' },
-  { id: 'seed-musician-bass', name: 'Sam Bassman' },
-  { id: 'seed-musician-keys', name: 'Kit Keys' },
+  { id: 'seed-musician-drums', name: 'Dana Drummer', bandId },
+  { id: 'seed-musician-bass', name: 'Sam Bassman', bandId },
+  { id: 'seed-musician-keys', name: 'Kit Keys', bandId },
 ]
 
 const lyrics = (...lines: string[]) => lines.map((l) => `<p>${l}</p>`).join('')
@@ -71,6 +90,20 @@ const setlistItems: [string, 'SOUNDCHECK' | 'MAIN' | 'ENCORE', number][] = [
 ]
 
 async function main() {
+  const bands = [
+    { id: bandId, name: 'The Ruminators', publicSlug: 'ruminators' },
+    { id: otherBandId, name: 'The Test Pilots', publicSlug: 'test-pilots' },
+  ]
+  for (const b of bands) {
+    await prisma.band.upsert({ where: { id: b.id }, update: b, create: b })
+  }
+  for (const u of users) {
+    await prisma.user.upsert({ where: { id: u.id }, update: u, create: u })
+  }
+  for (const m of memberships) {
+    await prisma.bandMember.upsert({ where: { id: m.id }, update: m, create: m })
+  }
+
   for (const g of genres) {
     await prisma.genre.upsert({ where: { id: g.id }, update: g, create: g })
   }
@@ -85,16 +118,71 @@ async function main() {
     })
   }
 
-  const venue = { id: 'seed-venue-1', name: 'The Test Tavern', address: '1 Fixture Lane', notes: 'Fake venue for the dev database' }
+  // Upserted by (bandId, songId) because on an already-migrated dev database the migration created
+  // these rows with random ids.
+  const bandSongIds = new Map<string, string>()
+  async function attachSong(
+    forBandId: string,
+    songId: string,
+    fields: { status: SeedSong['status']; singer: string | null; keyboardRequired: boolean }
+  ) {
+    const row = await prisma.bandSong.upsert({
+      where: { bandId_songId: { bandId: forBandId, songId } },
+      update: fields,
+      create: { bandId: forBandId, songId, ...fields },
+    })
+    bandSongIds.set(`${forBandId}|${songId}`, row.id)
+  }
+  function bandSongIdFor(forBandId: string, songId: string): string {
+    const id = bandSongIds.get(`${forBandId}|${songId}`)
+    if (!id) throw new Error(`No BandSong for ${songId} in band ${forBandId}`)
+    return id
+  }
+  // Every seed song is in the master catalog (ownerBandId null) and in The Ruminators' catalog.
+  for (const s of songs) {
+    await attachSong(bandId, s.id, { status: s.status, singer: s.singer, keyboardRequired: s.keyboardRequired ?? false })
+  }
+  // The Test Pilots share a few master songs under their own status, plus one song only they have.
+  const pilotsSongs: [string, SeedSong['status'], string | null][] = [
+    ['seed-song-01', 'READY', null],
+    ['seed-song-02', 'IN_PROGRESS', 'Pat Pilot'],
+    ['seed-song-05', 'WISH', null],
+    ['seed-song-12', 'READY', 'Pat Pilot'],
+  ]
+  for (const [songId, status, singer] of pilotsSongs) {
+    await attachSong(otherBandId, songId, { status, singer, keyboardRequired: false })
+  }
+  const privateSong = {
+    id: 'seed-song-private-pilots',
+    title: 'Pilots Original (private)',
+    artist: 'The Test Pilots',
+    key: 'D',
+    bpm: 100,
+    durationSeconds: 215,
+    lyrics: lyrics('Only the Test Pilots can see this one'),
+    ownerBandId: otherBandId,
+  }
+  await prisma.song.upsert({ where: { id: privateSong.id }, update: privateSong, create: privateSong })
+  await attachSong(otherBandId, privateSong.id, { status: 'READY', singer: 'Pat Pilot', keyboardRequired: false })
+
+  const venue = { id: 'seed-venue-1', name: 'The Test Tavern', address: '1 Fixture Lane', city: 'Boca Raton', state: 'FL', postalCode: '33431', notes: 'Fake venue for the dev database', bandId }
   await prisma.venue.upsert({ where: { id: venue.id }, update: venue, create: venue })
 
   await prisma.setlist.upsert({
     where: { id: 'seed-setlist-1' },
     update: {},
-    create: { id: 'seed-setlist-1', name: 'Test Tavern Night' },
+    create: { id: 'seed-setlist-1', name: 'Test Tavern Night', bandId },
   })
   for (const [index, [songId, section, setNumber]] of setlistItems.entries()) {
-    const item = { id: `seed-item-${index + 1}`, order: index, section, setNumber, songId, setlistId: 'seed-setlist-1' }
+    const item = {
+      id: `seed-item-${index + 1}`,
+      order: index,
+      section,
+      setNumber,
+      songId,
+      bandSongId: bandSongIdFor(bandId, songId),
+      setlistId: 'seed-setlist-1',
+    }
     await prisma.setlistItem.upsert({ where: { id: item.id }, update: item, create: item })
   }
 
@@ -109,6 +197,7 @@ async function main() {
     notes: 'Seeded gig — safe to edit or delete.',
     amountContracted: 800,
     tips: 60,
+    bandId,
     venueId: venue.id,
     setlistId: 'seed-setlist-1',
     setlistCreatorId: 'seed-musician-keys',
@@ -125,7 +214,86 @@ async function main() {
     await prisma.gigMusician.upsert({ where: { id: gm.id }, update: {}, create: gm })
   }
 
-  console.log(`Seeded ${songs.length} songs, ${musicians.length} musicians, 1 venue, 1 gig on ${new URL(connectionString!).host}.`)
+  // One gig per case of the public feed: /api/public/bands/ruminators/gigs shows seed-gig-1,
+  // seed-gig-public (no end time, no street address) and seed-gig-hidden as "Private gig".
+  const backyard = { id: 'seed-venue-2', name: 'Placeholder Park', address: null, city: 'Coral Springs', state: 'FL', bandId }
+  await prisma.venue.upsert({ where: { id: backyard.id }, update: backyard, create: backyard })
+  const feedGigs = [
+    { key: 'public', days: 7, notes: 'Public: on the website.', showOnPublicSite: true, cancelledAt: null },
+    { key: 'hidden', days: 14, notes: 'Private party: on the website as "Private gig".', showOnPublicSite: false, cancelledAt: null },
+    { key: 'cancelled', days: 21, notes: 'Cancelled: not on the website.', showOnPublicSite: true, cancelledAt: new Date() },
+  ]
+  for (const { key, days, ...fields } of feedGigs) {
+    const setlist = { id: `seed-setlist-${key}`, name: `Feed test: ${key}`, bandId }
+    await prisma.setlist.upsert({ where: { id: setlist.id }, update: {}, create: setlist })
+    const feedGig = {
+      id: `seed-gig-${key}`,
+      date: new Date(gigDate.getTime() + days * 24 * 60 * 60 * 1000),
+      startTime: '18:00',
+      bandId,
+      venueId: backyard.id,
+      setlistId: setlist.id,
+      ...fields,
+    }
+    await prisma.gig.upsert({ where: { id: feedGig.id }, update: feedGig, create: feedGig })
+  }
+
+  const otherMusician = { id: 'seed-musician-other', name: 'Pat Pilot', bandId: otherBandId }
+  await prisma.musician.upsert({ where: { id: otherMusician.id }, update: otherMusician, create: otherMusician })
+  const otherVenue = { id: 'seed-venue-other', name: 'The Hangar', address: '2 Fixture Lane', city: 'Delray Beach', state: 'FL', postalCode: '33444', notes: 'Belongs to the second band', bandId: otherBandId }
+  await prisma.venue.upsert({ where: { id: otherVenue.id }, update: otherVenue, create: otherVenue })
+  await prisma.setlist.upsert({
+    where: { id: 'seed-setlist-other' },
+    update: {},
+    create: { id: 'seed-setlist-other', name: 'Hangar Night', bandId: otherBandId },
+  })
+  const otherGig = {
+    id: 'seed-gig-other',
+    date: new Date(gigDate.getTime() + 7 * 24 * 60 * 60 * 1000),
+    startTime: '20:00',
+    endTime: '23:00',
+    notes: 'Second band — should never show for The Ruminators.',
+    amountContracted: 500,
+    bandId: otherBandId,
+    venueId: otherVenue.id,
+    setlistId: 'seed-setlist-other',
+  }
+  await prisma.gig.upsert({ where: { id: otherGig.id }, update: otherGig, create: otherGig })
+
+  // A played, unpaid past gig and an expense that exist only for the second band, so the stats and
+  // finance pages visibly differ between the two bands.
+  await prisma.setlist.upsert({
+    where: { id: 'seed-setlist-other-past' },
+    update: {},
+    create: { id: 'seed-setlist-other-past', name: 'Hangar Night (past)', bandId: otherBandId },
+  })
+  const pastItem = { id: 'seed-item-other-1', order: 0, section: 'MAIN' as const, setNumber: 1, wasPlayed: true, songId: 'seed-song-02', bandSongId: bandSongIdFor(otherBandId, 'seed-song-02'), setlistId: 'seed-setlist-other-past' }
+  await prisma.setlistItem.upsert({ where: { id: pastItem.id }, update: pastItem, create: pastItem })
+  const pastDate = new Date(gigDate.getTime() - 44 * 24 * 60 * 60 * 1000)
+  const otherPastGig = {
+    id: 'seed-gig-other-past',
+    date: pastDate,
+    notes: 'Second band, past and unpaid.',
+    amountContracted: 300,
+    bandId: otherBandId,
+    venueId: otherVenue.id,
+    setlistId: 'seed-setlist-other-past',
+  }
+  await prisma.gig.upsert({ where: { id: otherPastGig.id }, update: otherPastGig, create: otherPastGig })
+  await prisma.expense.upsert({
+    where: { id: 'seed-expense-other-1' },
+    update: {},
+    create: { id: 'seed-expense-other-1', description: 'Van rental', amount: 75, gigId: otherPastGig.id },
+  })
+  await prisma.gigMusician.upsert({
+    where: { id: 'seed-gigmusician-other-1' },
+    update: {},
+    create: { id: 'seed-gigmusician-other-1', gigId: otherPastGig.id, musicianId: otherMusician.id },
+  })
+
+  console.log(
+    `Seeded ${songs.length + 1} songs, ${bands.length} bands, ${users.length} users, ${musicians.length + 1} musicians, 6 gigs on ${new URL(connectionString!).host}.`
+  )
 }
 
 main()

@@ -10,6 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - Every GitHub issue ("story") is implemented in its own git worktree — never commit directly on `main` for issue work. Before writing any code for an issue, create/enter a worktree via the `EnterWorktree` tool (or `git worktree add .claude/worktrees/<slug> -b issue-<n>-<slug>` if working outside this harness).
 - Name the worktree/branch after the issue: `issue-<number>-<short-slug>` (e.g. `issue-17-gig-payment-fields`).
+- **Branch from `develop`, not `main`.** Update `develop` first (`git fetch origin`) and base the worktree on `origin/develop`. If the harness creates the worktree from `main`, rebase/reset it onto `origin/develop` before writing code.
 - Leave the worktree in place until the PR merges. Don't remove a worktree with uncommitted or unmerged work without checking with the user first.
 
 ## Workflow — Finishing a Story
@@ -17,6 +18,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Don't merge directly, even for solo-developer changes. Commit the finished work in its worktree, push the branch, and open a PR with `gh pr create` — leave the merge itself to the user via the GitHub UI.
 - This applies even when the change looks trivial. The PR is the review checkpoint: it's where the user reads the diff, can request a second AI review, and keeps a handle on a codebase they didn't type line-by-line.
 - Write the PR body to reference the issue it closes (e.g. `Closes #40`) and summarize what changed and how it was verified (tests run, lint/typecheck status).
+
+## Workflow — Staged Releases (develop → main)
+
+Changes ship in two stages. Full detail (environments, approval, DB reset) is in `docs/environments.md`.
+
+1. **Story PR → `develop`.** Open with `gh pr create --base develop`. **Never target `main` with story work.** CI must pass. The user merges it; the dev site then auto-deploys and migrates the seeded dev database.
+2. **Test on the dev site.** The user verifies the change against the dev site (fake seed data). If the change needs new seed data, update `prisma/seed.ts` in the same PR.
+3. **Release PR `develop` → `main`.** Only once the user says the change is tested. Open with `gh pr create --base main --head develop`. List the included story PRs/issues in the body. After merging, the production deploy waits for the user's approval in GitHub Actions.
+
+- Don't open the release PR on your own initiative; wait for the user to ask or confirm testing is done.
+- Hotfixes are the only exception to branching from `develop`: confirm with the user first.
+- Keep `develop` from drifting behind `main`: after a release or any direct `main` change, `main` must be merged back into `develop`.
 
 ## Commands
 
@@ -113,6 +126,9 @@ This app must work on **desktop, tablet, and phone**. Always design mobile-first
     const { revision } = await searchParams
   ```
 - Use `<Suspense>` with a skeleton fallback around slow data; add a `loading.tsx` in the route folder for full-page loading states.
+- **Every band-owned query is scoped by band.** Pages, route handlers and actions call `getBandContext()` (`lib/band.ts`) to get the `bandId`, then pass it as the **first argument** to service functions (`getGigs(bandId)`, `getGig(bandId, id)`). Services filter on it; lookups by id use `findFirst({ where: { id, bandId } })` so another band's id returns `null` instead of data.
+- **Songs are a band's catalog entry plus a shared row.** `getSongs(bandId, …)` / `getSong(bandId, id)` return the `Song` the UI knows, assembled by `resolveSong` (`lib/resolve-song.ts`) from the band's `BandSong` (status, singer, keyboard) and the shared `Song` (title, key, lyrics, charts). **A song's `id` in the UI is the `BandSong` id**, and so is `SetlistItem.songId` as the services return it; the real `Song.id` is only used inside actions (chart blob names, lyrics import). `Song.ownerBandId` null means master (everyone), set means private to that band. Genres are still global.
+- **The public gig feed is the one unscoped read.** `GET /api/public/bands/[slug]/gigs` has no sign-in and finds the band by `Band.publicSlug`. `lib/services/public-gigs.ts` lists its fields one by one; adding one publishes it. See `docs/public-gig-feed.md`.
 - For parallel independent queries, initiate them without `await`, then `Promise.all`:
   ```ts
   const [songs, venues] = await Promise.all([getSongs(), getVenues()])
@@ -122,6 +138,7 @@ This app must work on **desktop, tablet, and phone**. Always design mobile-first
 
 - Put mutations in `actions.ts` files co-located with their route: `app/songs/actions.ts`.
 - Mark each function individually with `'use server'` **or** put `'use server'` at the top of the file.
+- **Ids from FormData or arguments are untrusted.** Before touching an existing row, get the band with `getBandContext()` and prove ownership with `lib/ownership.ts`: `assertOwned(entity, bandId, ...ids)` throws `NotFoundError` (use in actions that return `void`); `isOwned` / `areOwned` return a boolean (use in actions that return `{ error }` state, e.g. `return { error: 'Gig not found.' }`). Check foreign keys in the payload too (venue, setlist, musician ids). Creates stamp `bandId` from `getBandContext()`. Child rows (expense, gigMusician, setlistItem) inherit ownership through their parent. A song id from the browser is a `BandSong` id: check it with `assertOwned('bandSong', bandId, id)` (or look it up with `where: { id, bandId }`). Writes to the shared `Song` row are allowed only if `canEditSong(ctx, song)` (`lib/band.ts`): the band owns it, or it is a master song and the caller is a platform admin. Genres are global and unchecked.
 - After mutating, call `revalidatePath('/songs')` (or the relevant path) so the page re-renders fresh data.
 - For redirect-after-create flows, call `revalidatePath` then `redirect` — **nothing runs after `redirect`**.
 - Use `useActionState` in Client Components to show pending/error states.
@@ -140,6 +157,7 @@ This app must work on **desktop, tablet, and phone**. Always design mobile-first
 - **What to test**: service functions (unit), Server Actions (unit with mocked Prisma), and key interactive Client Components.
 - **What not to test**: plain layout/display Server Components that are just data → JSX — they have no logic to test.
 - **Mandatory coverage**: every new or changed function in `lib/services/*.ts` or `actions.ts` ships with corresponding test coverage in the same change (new tests for new logic, updated assertions for changed logic). Don't leave this for a follow-up — if a schema or behavior change touches a file with an existing `*.test.ts`, that test file is part of the change.
+- **Tenant isolation**: `lib/tenant-isolation.integration.test.ts` runs the real services/actions against a local Postgres with two bands (skipped unless `TENANT_TEST_DATABASE_URL` is set; localhost only; runs in CI's `isolation` job). When you add a band-owned table, service or action, extend it — see `docs/tenant-isolation-tests.md`.
 - Mock the Prisma singleton with `vi.mock('@/lib/db', () => ({ default: { song: { findMany: vi.fn(), ... } } }))`.
 - Run tests with `npm test`; run a single file with `npx vitest run <path>`.
 
@@ -148,6 +166,7 @@ This app must work on **desktop, tablet, and phone**. Always design mobile-first
 - Schema lives in `prisma/schema.prisma`. Always run `npx prisma migrate dev` after schema changes.
 - The Prisma client is a singleton in `lib/db.ts` — import `db` from there, never create a new `PrismaClient` elsewhere.
 - Generate types after schema changes: `npx prisma generate`.
+- **Primary keys: UUIDv7 for every new table.** Use `id String @id @default(uuid(7)) @db.Uuid`, and `@db.Uuid` on every foreign-key column that references a UUID table (Postgres can't join a `uuid` column to a `text` one). Prisma generates v7 client-side, so no Postgres extension is needed. Migration SQL that inserts fixed rows uses UUID literals. Pre-existing tables (Song, Genre, Venue, Musician, Setlist, SetlistItem, Gig, Expense, GigMusician) still use `cuid()` text ids until #152 converts them; a new column that points at one of them stays `String` (text). Don't add new `cuid()` keys.
 - **Prisma enum imports don't resolve via `@prisma/client`** due to a TypeScript path resolution quirk with this adapter setup. Define enum types locally as string unions (e.g. `type SongStatus = 'READY' | 'IN_PROGRESS' | 'WISH'`) and cast FormData values to them. They match at runtime. All such types are already defined in `lib/types.ts`.
 - **`Decimal` fields** (`amountContracted`, `amountPaid`, `amount`, `share`) are not JSON-serializable. Service functions convert them to `string | null` via a `toStr()` helper before returning. The corresponding types in `lib/types.ts` use `string | null`.
 

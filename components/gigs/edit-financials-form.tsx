@@ -27,6 +27,7 @@ export function EditFinancialsForm({ gig, action }: { gig: GigWithDetails; actio
       {gig.cancelledAt && <input type="hidden" name="cancelled" value="on" />}
       <input type="hidden" name="cancelledAt" value={toDateInputValue(gig.cancelledAt)} />
       <input type="hidden" name="cancellationFee" value={gig.cancellationFee ?? ''} />
+      {gig.showOnPublicSite && <input type="hidden" name="showOnPublicSite" value="on" />}
 
       {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
 

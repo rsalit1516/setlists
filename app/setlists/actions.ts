@@ -3,6 +3,8 @@
 import prisma from '@/lib/db'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { getBandContext } from '@/lib/band'
+import { assertOwned, isOwned, NotFoundError } from '@/lib/ownership'
 import type { SetSection } from '@/lib/types'
 
 export type SetlistActionState = { error: string } | null
@@ -15,9 +17,20 @@ export type SetlistActionState = { error: string } | null
 
 export async function addItem(formData: FormData): Promise<void> {
   const setlistId = formData.get('setlistId') as string
-  const songId = formData.get('songId') as string
+  // The form field is still called songId, but its value is the BandSong id (what the picker lists).
+  const bandSongId = formData.get('songId') as string
   const section = formData.get('section') as SetSection
   const setNumber = parseInt(formData.get('setNumber') as string) || 1
+
+  const { bandId } = await getBandContext()
+  await assertOwned('setlist', bandId, setlistId)
+  // Looked up within the band, so a song from another band's catalog can't be added; also gives the
+  // legacy songId the SetlistItem still has to carry until #136.
+  const bandSong = await prisma.bandSong.findFirst({
+    where: { id: bandSongId, bandId, isActive: true },
+    select: { songId: true },
+  })
+  if (!bandSong) throw new NotFoundError('bandSong')
 
   const lastItem = await prisma.setlistItem.findFirst({
     where: { setlistId, section, setNumber },
@@ -26,19 +39,23 @@ export async function addItem(formData: FormData): Promise<void> {
   const order = (lastItem?.order ?? 0) + 1
 
   await prisma.setlistItem.create({
-    data: { setlistId, songId, section, setNumber, order },
+    data: { setlistId, bandSongId, songId: bandSong.songId, section, setNumber, order },
   })
 
   revalidatePath(`/setlists/${setlistId}`)
 }
 
 export async function removeItem(itemId: string): Promise<void> {
+  const { bandId } = await getBandContext()
+  await assertOwned('setlistItem', bandId, itemId)
   const item = await prisma.setlistItem.update({ where: { id: itemId }, data: { isActive: false } })
   revalidatePath(`/setlists/${item.setlistId}`)
 }
 
 export async function moveItem(itemId: string, direction: 'up' | 'down'): Promise<void> {
   type Row = { id: string; setlistId: string; section: string; setNumber: number; order: number }
+  const { bandId } = await getBandContext()
+  await assertOwned('setlistItem', bandId, itemId)
   const item = (await prisma.setlistItem.findUnique({ where: { id: itemId } })) as Row | null
   if (!item) return
 
@@ -62,6 +79,9 @@ export async function moveItem(itemId: string, direction: 'up' | 'down'): Promis
 }
 
 export async function reorderItems(setlistId: string, orderedItemIds: string[]): Promise<void> {
+  const { bandId } = await getBandContext()
+  await assertOwned('setlist', bandId, setlistId)
+  await assertOwned('setlistItem', bandId, ...orderedItemIds)
   await prisma.$transaction(
     orderedItemIds.map((id, index) =>
       prisma.setlistItem.update({ where: { id }, data: { order: index } })
@@ -90,6 +110,10 @@ export async function moveItemToSection(
     throw new Error('moveItemToSection: itemId must be included in destinationOrderedIds')
   }
 
+  const { bandId } = await getBandContext()
+  await assertOwned('setlist', bandId, setlistId)
+  await assertOwned('setlistItem', bandId, ...destinationOrderedIds, ...sourceOrderedIds)
+
   const destinationUpdates = destinationOrderedIds.map((id, index) =>
     prisma.setlistItem.update({
       where: { id },
@@ -112,6 +136,8 @@ export async function togglePlayed(
   current: boolean | null
 ): Promise<void> {
   const next = current === true ? false : current === false ? null : true
+  const { bandId } = await getBandContext()
+  await assertOwned('setlistItem', bandId, itemId)
   const item = await prisma.setlistItem.update({
     where: { id: itemId },
     data: { wasPlayed: next } as Record<string, unknown>,
@@ -130,6 +156,9 @@ export async function markSectionPlayed(
   setlistId: string,
   scope: MarkPlayedScope
 ): Promise<void> {
+  const { bandId } = await getBandContext()
+  await assertOwned('setlist', bandId, setlistId)
+
   const sectionFilter =
     scope === 'all'
       ? { in: ['MAIN', 'ENCORE'] as SetSection[] }
@@ -155,6 +184,9 @@ export async function renameSetlist(
   const id = formData.get('id') as string
   const name = (formData.get('name') as string).trim()
   if (!name) return { error: 'Name is required.' }
+
+  const { bandId } = await getBandContext()
+  if (!(await isOwned('setlist', bandId, id))) return { error: 'Setlist not found.' }
 
   try {
     await prisma.setlist.update({ where: { id }, data: { name } })
