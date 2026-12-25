@@ -185,6 +185,7 @@ export type PerformanceSong = {
     lyricsSource?: LyricsSource | null
     chartFileUrl: string | null
     chartFileType: string | null
+    performanceNotes: string | null
   }
 }
 

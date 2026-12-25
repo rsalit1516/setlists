@@ -139,6 +139,7 @@ export async function getGigForPerformance(bandId: string, id: string): Promise<
               setNumber: true,
               bandSong: {
                 select: {
+                  performanceNotes: true,
                   song: {
                     select: { title: true, key: true, bpm: true, lyrics: true, lyricsSource: true, chartFileUrl: true, chartFileType: true },
                   },
@@ -154,7 +155,11 @@ export async function getGigForPerformance(bandId: string, id: string): Promise<
     if (!row) return null
     const items = row.setlist.items.map(({ bandSong, ...i }) => ({
       ...i,
-      song: { ...bandSong.song, lyrics: sanitizeLyricsHtml(bandSong.song.lyrics) },
+      song: {
+        ...bandSong.song,
+        lyrics: sanitizeLyricsHtml(bandSong.song.lyrics),
+        performanceNotes: bandSong.performanceNotes,
+      },
     }))
     const soundcheck = items.filter((i) => i.section === 'SOUNDCHECK')
     const main = items.filter((i) => i.section === 'MAIN')

@@ -242,6 +242,7 @@ describe('getGigForPerformance', () => {
           section: 'MAIN',
           setNumber: 1,
           bandSong: {
+            performanceNotes: 'Solos:\n1. Guitar <br>',
             song: {
               title: 'Friend of the Devil',
               key: 'G',
@@ -261,6 +262,12 @@ describe('getGigForPerformance', () => {
     expect(result?.items[0].song.lyrics).toBe('<p>Line one</p><p>Line two</p>')
   })
 
+  it("includes the band's performance notes as the plain text that was saved", async () => {
+    vi.mocked(prisma.gig.findFirst).mockResolvedValue(mockPerformanceGig as never)
+    const result = await getGigForPerformance('band-1', 'gig-1')
+    expect(result?.items[0].song.performanceNotes).toBe('Solos:\n1. Guitar <br>')
+  })
+
   it('strips disallowed tags out of previously-stored rich text', async () => {
     vi.mocked(prisma.gig.findFirst).mockResolvedValue({
       ...mockPerformanceGig,
@@ -269,6 +276,7 @@ describe('getGigForPerformance', () => {
           {
             ...mockPerformanceGig.setlist.items[0],
             bandSong: {
+              performanceNotes: null,
               song: { ...mockPerformanceGig.setlist.items[0].bandSong.song, lyrics: '<p>Hi <script>alert(1)</script></p>' },
             },
           },

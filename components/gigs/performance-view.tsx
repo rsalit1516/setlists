@@ -5,6 +5,7 @@ import type { TouchEvent as ReactTouchEvent } from 'react'
 import Link from 'next/link'
 import type { GigPerformanceData, PerformanceSong } from '@/lib/types'
 import { PerformanceSongList } from '@/components/gigs/performance-song-list'
+import { PerformanceNotesPanel } from '@/components/gigs/performance-notes-panel'
 import { MetronomeControl } from '@/components/gigs/metronome-control'
 
 const CHART_CACHE = 'performance-chart-files'
@@ -27,6 +28,7 @@ export function PerformanceView({ gig }: { gig: GigPerformanceData }) {
   const [index, setIndex] = useState(0)
   const [view, setView] = useState<'lyrics' | 'chart'>(() => defaultViewFor(items[0]))
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(true)
   const wakeLockRef = useRef<WakeLockSentinel | null>(null)
   const touchStartX = useRef<number | null>(null)
 
@@ -130,6 +132,7 @@ export function PerformanceView({ gig }: { gig: GigPerformanceData }) {
 
   function handleTouchStart(e: ReactTouchEvent) {
     if (sidebarOpen) return
+    if (e.target instanceof Element && e.target.closest('[data-no-nav]')) return
     touchStartX.current = e.touches[0].clientX
   }
   function handleTouchEnd(e: ReactTouchEvent) {
@@ -240,61 +243,71 @@ export function PerformanceView({ gig }: { gig: GigPerformanceData }) {
         </aside>
 
         {/* Content */}
-        <div className="relative flex-1 overflow-hidden">
-          {view === 'lyrics' ? (
-            hasLyrics ? (
-              <div className="h-full overflow-y-auto px-6 py-8">
-                {current.song.lyricsSource === 'IMPORTED' && (
-                  <p className="mx-auto mb-4 max-w-2xl text-sm text-amber-300">
-                    Imported automatically — not yet reviewed by the band.
-                  </p>
-                )}
-                <div
-                  className="rich-text-content mx-auto max-w-2xl text-2xl leading-relaxed sm:text-3xl"
-                  dangerouslySetInnerHTML={{ __html: current.song.lyrics! }}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {current.song.performanceNotes && (
+            <PerformanceNotesPanel
+              key={current.id}
+              notes={current.song.performanceNotes}
+              open={notesOpen}
+              onToggle={() => setNotesOpen((open) => !open)}
+            />
+          )}
+          <div className="relative min-h-0 flex-1 overflow-hidden">
+            {view === 'lyrics' ? (
+              hasLyrics ? (
+                <div className="h-full overflow-y-auto px-6 py-8">
+                  {current.song.lyricsSource === 'IMPORTED' && (
+                    <p className="mx-auto mb-4 max-w-2xl text-sm text-amber-300">
+                      Imported automatically — not yet reviewed by the band.
+                    </p>
+                  )}
+                  <div
+                    className="rich-text-content mx-auto max-w-2xl text-2xl leading-relaxed sm:text-3xl"
+                    dangerouslySetInnerHTML={{ __html: current.song.lyrics! }}
+                  />
+                </div>
+              ) : (
+                <div className="flex h-full items-center justify-center text-white/40">No lyrics for this song.</div>
+              )
+            ) : hasChart ? (
+              current.song.chartFileType === 'application/pdf' ? (
+                <iframe
+                  src={current.song.chartFileUrl!}
+                  title={current.song.title}
+                  className="h-full w-full bg-white"
                 />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={current.song.chartFileUrl!}
+                  alt={current.song.title}
+                  className="h-full w-full object-contain"
+                />
+              )
+            ) : (
+              <div className="flex h-full items-center justify-center text-white/40">
+                No chart uploaded for this song.
               </div>
-            ) : (
-              <div className="flex h-full items-center justify-center text-white/40">No lyrics for this song.</div>
-            )
-          ) : hasChart ? (
-            current.song.chartFileType === 'application/pdf' ? (
-              <iframe
-                src={current.song.chartFileUrl!}
-                title={current.song.title}
-                className="h-full w-full bg-white"
-              />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={current.song.chartFileUrl!}
-                alt={current.song.title}
-                className="h-full w-full object-contain"
-              />
-            )
-          ) : (
-            <div className="flex h-full items-center justify-center text-white/40">
-              No chart uploaded for this song.
-            </div>
-          )}
+            )}
 
-          {/* Tap zones (skip when a PDF iframe owns the surface, so its scroll/zoom still works) */}
-          {!(view === 'chart' && current.song.chartFileType === 'application/pdf') && (
-            <>
-              <button
-                onClick={goPrev}
-                disabled={index === 0}
-                aria-label="Previous song"
-                className="absolute inset-y-0 left-0 w-1/4 disabled:cursor-default"
-              />
-              <button
-                onClick={goNext}
-                disabled={index === items.length - 1}
-                aria-label="Next song"
-                className="absolute inset-y-0 right-0 w-1/4 disabled:cursor-default"
-              />
-            </>
-          )}
+            {/* Tap zones (skip when a PDF iframe owns the surface, so its scroll/zoom still works) */}
+            {!(view === 'chart' && current.song.chartFileType === 'application/pdf') && (
+              <>
+                <button
+                  onClick={goPrev}
+                  disabled={index === 0}
+                  aria-label="Previous song"
+                  className="absolute inset-y-0 left-0 w-1/4 disabled:cursor-default"
+                />
+                <button
+                  onClick={goNext}
+                  disabled={index === items.length - 1}
+                  aria-label="Next song"
+                  className="absolute inset-y-0 right-0 w-1/4 disabled:cursor-default"
+                />
+              </>
+            )}
+          </div>
         </div>
       </div>
 

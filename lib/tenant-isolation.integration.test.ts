@@ -193,6 +193,8 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
       expect(await services.gigs.getGig(ourBand, `${P}gig-theirs`)).toBeNull()
       expect(await services.gigs.getGig(ourBand, `${P}gig-ours`)).not.toBeNull()
       expect(await services.gigs.getGigForPerformance(ourBand, `${P}gig-theirs`)).toBeNull()
+      const performing = await services.gigs.getGigForPerformance(ourBand, `${P}gig-ours`)
+      expect(performing?.items.map((i) => i.song.performanceNotes)).toEqual(['ours own notes'])
       const dayStart = new Date(GIG_DATE.getFullYear(), 0, 1)
       const dayEnd = new Date(GIG_DATE.getFullYear(), 0, 2)
       const range = (await services.gigs.getGigsInRange(ourBand, dayStart, dayEnd)).map((g) => g.id)
