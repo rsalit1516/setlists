@@ -47,6 +47,9 @@ export function SongForm({
 }) {
   const [state, formAction, pending] = useActionState(action, null)
   const [keyboardRequired, setKeyboardRequired] = useState(song?.keyboardRequired ?? false)
+  // Controlled because React resets uncontrolled fields after an action, which would discard typed notes
+  // when the save is rejected.
+  const [performanceNotes, setPerformanceNotes] = useState(song?.performanceNotes ?? '')
 
   return (
     <form action={formAction} encType="multipart/form-data" className="space-y-5">
@@ -160,6 +163,23 @@ export function SongForm({
         >
           Keyboard required
         </span>
+      </div>
+
+      {/* Performance notes */}
+      <div className="space-y-1.5">
+        <Label htmlFor="performanceNotes">Performance notes</Label>
+        <textarea
+          id="performanceNotes"
+          name="performanceNotes"
+          rows={4}
+          value={performanceNotes}
+          onChange={(e) => setPerformanceNotes(e.target.value)}
+          aria-describedby="performanceNotes-hint"
+          className="flex w-full rounded-lg border border-input bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
+        />
+        <p id="performanceNotes-hint" className="text-xs text-muted-foreground">
+          Solo order, form, cues
+        </p>
       </div>
 
       {/* Lyrics / notes */}

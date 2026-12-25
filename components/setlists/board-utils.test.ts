@@ -18,6 +18,7 @@ function makeSong(id: string): Song {
     singer: null,
     status: 'READY',
     keyboardRequired: false,
+    performanceNotes: null,
     durationSeconds: null,
     bpm: null,
     lyricsUrl: null,

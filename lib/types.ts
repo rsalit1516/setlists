@@ -80,6 +80,7 @@ export type Song = {
   singer: string | null
   status: SongStatus
   keyboardRequired: boolean
+  performanceNotes: string | null
   durationSeconds: number | null
   bpm: number | null
   lyricsUrl: string | null

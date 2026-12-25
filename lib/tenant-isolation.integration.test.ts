@@ -33,6 +33,7 @@ const SONG_FORM = {
   singer: '',
   status: 'WISH',
   keyboardRequired: 'false',
+  performanceNotes: '',
   duration: '',
   bpm: '',
   lyrics: '',
@@ -76,7 +77,7 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
     const own = tag === 'ours' ? BS.oursOwn : BS.theirsOwn
     const shared = tag === 'ours' ? BS.oursShared : BS.theirsShared
     await prisma.bandSong.create({
-      data: { id: own, bandId, songId: `${P}song-${tag}`, status: 'READY', singer: `${tag} own singer` },
+      data: { id: own, bandId, songId: `${P}song-${tag}`, status: 'READY', singer: `${tag} own singer`, performanceNotes: `${tag} own notes` },
     })
     await prisma.bandSong.create({
       data: {
@@ -85,6 +86,7 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
         songId: `${P}song-shared`,
         status: tag === 'ours' ? 'READY' : 'WISH',
         singer: `${tag} singer`,
+        performanceNotes: `${tag} notes`,
       },
     })
     await prisma.venue.create({ data: { id: `${P}venue-${tag}`, name: `Venue ${tag}`, bandId } })
@@ -295,6 +297,30 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
       expect(theirs).toMatchObject({ title: 'Shared Master Song', status: 'WISH', singer: 'theirs singer' })
     })
 
+    it("performance notes on a master song stay with the band that wrote them", async () => {
+      const notes = async (band: string, id: string) => (await services.songs.getSong(band, id))?.performanceNotes
+      expect(await notes(ourBand, BS.oursShared)).toBe('ours notes')
+      expect(await notes(OTHER_BAND, BS.theirsShared)).toBe('theirs notes')
+      expect((await services.songs.getSongs(ourBand)).map((s) => s.performanceNotes)).not.toContain('theirs notes')
+
+      const save = (performanceNotes: string) =>
+        songActions.updateSong(
+          null,
+          songForm({ id: BS.oursShared, title: 'Shared Master Song', singer: 'ours singer', status: 'READY', performanceNotes })
+        )
+      try {
+        await expect(save('Solos:\r\nGuitar')).rejects.toThrow('REDIRECT:/songs')
+        expect(await notes(ourBand, BS.oursShared)).toBe('Solos:\nGuitar')
+        expect(await notes(OTHER_BAND, BS.theirsShared)).toBe('theirs notes')
+
+        await expect(save('  ')).rejects.toThrow('REDIRECT:/songs')
+        expect(await notes(ourBand, BS.oursShared)).toBeNull()
+        expect(await notes(OTHER_BAND, BS.theirsShared)).toBe('theirs notes')
+      } finally {
+        await prisma.bandSong.update({ where: { id: BS.oursShared }, data: { performanceNotes: 'ours notes' } })
+      }
+    })
+
     it("filters by the band's own status, not another band's", async () => {
       const ready = (await services.songs.getSongs(ourBand, 'READY')).map((s) => s.id)
       expect(ready).toContain(BS.oursShared)
@@ -333,12 +359,13 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
       await expect(songActions.deleteSong(BS.theirsOwn)).rejects.toBeInstanceOf(ownership.NotFoundError)
       await expect(songActions.findLyrics(BS.theirsOwn)).rejects.toBeInstanceOf(ownership.NotFoundError)
       const fd = new FormData()
-      for (const [k, v] of Object.entries({ ...SONG_FORM, id: BS.theirsOwn, title: 'Hijacked', singer: 'x', status: 'READY' })) fd.set(k, v)
+      for (const [k, v] of Object.entries({ ...SONG_FORM, id: BS.theirsOwn, title: 'Hijacked', singer: 'x', status: 'READY', performanceNotes: 'hijacked' })) fd.set(k, v)
       expect(await songActions.updateSong(null, fd)).toEqual({ error: 'Song not found.' })
 
       const theirs = await prisma.bandSong.findUnique({ where: { id: BS.theirsOwn }, include: { song: true } })
       expect(theirs?.isActive).toBe(true)
       expect(theirs?.singer).toBe('theirs own singer')
+      expect(theirs?.performanceNotes).toBe('theirs own notes')
       expect(theirs?.song.title).toBe('Theirs Only Song')
     })
 

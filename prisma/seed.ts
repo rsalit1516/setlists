@@ -61,6 +61,28 @@ type SeedSong = {
   genre: string
 }
 
+const longPerformanceNotes = [
+  'Form: intro x4, verse, chorus, verse, chorus, solos, bridge, chorus x2, tag',
+  '',
+  'Solo order:',
+  '1. Guitar - 2 rounds',
+  '2. Keys - 2 rounds',
+  '3. Bass - 1 round, drums drop to hi-hat only',
+  '4. Drums - trade fours with guitar',
+  '',
+  'Watch Dana for the cue out of the last solo. The band stops on beat 4 and Dana sings the first line of the bridge alone, then everyone is back in on "down".',
+  '',
+  'Ending: tag the last line three times, slow down on the third, hold the final chord for the cut-off.',
+].join('\n')
+
+// The Ruminators' notes, kept apart from `songs` because they belong to the BandSong. Songs not listed have none.
+const performanceNotes: Record<string, string> = {
+  'seed-song-01': 'Solos: guitar, then keys\nCold ending',
+  'seed-song-03': longPerformanceNotes,
+  'seed-song-04': 'Drums count in',
+  'seed-song-12': 'Crowd sings the last chorus, band out',
+}
+
 const songs: SeedSong[] = [
   { id: 'seed-song-01', title: 'Midnight Train Test', artist: 'The Fixtures', key: 'G', singer: 'Dana Drummer', status: 'READY', bpm: 108, durationSeconds: 245, genre: 'seed-genre-rock', lyrics: lyrics('Rolling down the line tonight', 'Test data shining bright', 'Hold the beat, hold it tight', 'Midnight train, midnight train') },
   { id: 'seed-song-02', title: 'Slow Burn Blues', artist: 'The Fixtures', key: 'Am', singer: 'Sam Bassman', status: 'READY', bpm: 68, durationSeconds: 330, genre: 'seed-genre-blues', lyrics: lyrics('I woke up this morning', 'Nothing left to mock') },
@@ -124,7 +146,7 @@ async function main() {
   async function attachSong(
     forBandId: string,
     songId: string,
-    fields: { status: SeedSong['status']; singer: string | null; keyboardRequired: boolean }
+    fields: { status: SeedSong['status']; singer: string | null; keyboardRequired: boolean; performanceNotes: string | null }
   ) {
     const row = await prisma.bandSong.upsert({
       where: { bandId_songId: { bandId: forBandId, songId } },
@@ -140,17 +162,22 @@ async function main() {
   }
   // Every seed song is in the master catalog (ownerBandId null) and in The Ruminators' catalog.
   for (const s of songs) {
-    await attachSong(bandId, s.id, { status: s.status, singer: s.singer, keyboardRequired: s.keyboardRequired ?? false })
+    await attachSong(bandId, s.id, {
+      status: s.status,
+      singer: s.singer,
+      keyboardRequired: s.keyboardRequired ?? false,
+      performanceNotes: performanceNotes[s.id] ?? null,
+    })
   }
   // The Test Pilots share a few master songs under their own status, plus one song only they have.
-  const pilotsSongs: [string, SeedSong['status'], string | null][] = [
-    ['seed-song-01', 'READY', null],
-    ['seed-song-02', 'IN_PROGRESS', 'Pat Pilot'],
-    ['seed-song-05', 'WISH', null],
-    ['seed-song-12', 'READY', 'Pat Pilot'],
+  const pilotsSongs: [string, SeedSong['status'], string | null, string | null][] = [
+    ['seed-song-01', 'READY', null, 'Test Pilots only: solos are keys, then sax'],
+    ['seed-song-02', 'IN_PROGRESS', 'Pat Pilot', null],
+    ['seed-song-05', 'WISH', null, null],
+    ['seed-song-12', 'READY', 'Pat Pilot', null],
   ]
-  for (const [songId, status, singer] of pilotsSongs) {
-    await attachSong(otherBandId, songId, { status, singer, keyboardRequired: false })
+  for (const [songId, status, singer, performanceNotes] of pilotsSongs) {
+    await attachSong(otherBandId, songId, { status, singer, keyboardRequired: false, performanceNotes })
   }
   const privateSong = {
     id: 'seed-song-private-pilots',
@@ -163,7 +190,7 @@ async function main() {
     ownerBandId: otherBandId,
   }
   await prisma.song.upsert({ where: { id: privateSong.id }, update: privateSong, create: privateSong })
-  await attachSong(otherBandId, privateSong.id, { status: 'READY', singer: 'Pat Pilot', keyboardRequired: false })
+  await attachSong(otherBandId, privateSong.id, { status: 'READY', singer: 'Pat Pilot', keyboardRequired: false, performanceNotes: null })
 
   const venue = { id: 'seed-venue-1', name: 'The Test Tavern', address: '1 Fixture Lane', city: 'Boca Raton', state: 'FL', postalCode: '33431', notes: 'Fake venue for the dev database', bandId }
   await prisma.venue.upsert({ where: { id: venue.id }, update: venue, create: venue })
