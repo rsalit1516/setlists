@@ -27,6 +27,11 @@ function parseDuration(value: string | null): number | null {
   return isNaN(n) ? null : n
 }
 
+// Browsers submit textarea line breaks as CRLF; stored as LF so every renderer sees one line break.
+function parsePerformanceNotes(value: string): string | null {
+  return value.replace(/\r\n?/g, '\n').trim() || null
+}
+
 // `generic` lands on the shared Song row; `band` on this band's BandSong.
 function parseSongFormData(formData: FormData) {
   const bpm = parseBpm(formData.get('bpm') as string | null)
@@ -45,6 +50,7 @@ function parseSongFormData(formData: FormData) {
       singer: (formData.get('singer') as string).trim() || null,
       status: (formData.get('status') as SongStatus) ?? 'WISH',
       keyboardRequired: formData.get('keyboardRequired') === 'true',
+      performanceNotes: parsePerformanceNotes(formData.get('performanceNotes') as string),
     },
   }
 }
@@ -190,7 +196,7 @@ export async function updateSong(
   })
   if (!bandSong) return { error: 'Song not found.' }
 
-  // The band always owns its status/singer/keyboard. Title, lyrics, charts and the like live on the
+  // The band always owns its status/singer/keyboard/notes. Title, lyrics, charts and the like live on the
   // shared Song, so they only change if this band may edit it; otherwise those fields are left alone.
   const canEditGeneric = canEditSong(ctx, bandSong.song)
 

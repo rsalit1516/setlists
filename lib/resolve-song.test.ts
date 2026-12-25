@@ -32,15 +32,16 @@ const bandSong = {
   status: 'IN_PROGRESS' as const,
   singer: 'Dana',
   keyboardRequired: true,
+  performanceNotes: 'Solos: guitar, keys',
   isActive: true,
   updatedAt: earlier,
 }
 
 describe('resolveSong', () => {
-  it("uses the BandSong id and the band's own status, singer and keyboard flag", () => {
+  it("uses the BandSong id and the band's own status, singer, keyboard flag and performance notes", () => {
     const result = resolveSong(bandSong, song)
     expect(result.id).toBe('bs-1')
-    expect(result).toMatchObject({ status: 'IN_PROGRESS', singer: 'Dana', keyboardRequired: true })
+    expect(result).toMatchObject({ status: 'IN_PROGRESS', singer: 'Dana', keyboardRequired: true, performanceNotes: 'Solos: guitar, keys' })
   })
 
   it('takes the shared fields from the generic song', () => {

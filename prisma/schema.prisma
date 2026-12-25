@@ -118,6 +118,7 @@ model BandSong {
   status           SongStatus @default(WISH)
   singer           String?
   keyboardRequired Boolean    @default(false)
+  performanceNotes String?
   isActive         Boolean    @default(true)
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
