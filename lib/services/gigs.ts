@@ -178,7 +178,7 @@ export async function getGig(bandId: string, id: string): Promise<GigWithDetails
           include: {
             items: {
               where: { isActive: true },
-              include: { bandSong: { select: { singer: true, song: { select: { title: true, key: true } } } } },
+              include: { bandSong: { select: { singer: true, performanceNotes: true, song: { select: { title: true, key: true } } } } },
               orderBy: [{ setNumber: 'asc' }, { order: 'asc' }],
             },
           },
@@ -198,7 +198,12 @@ export async function getGig(bandId: string, id: string): Promise<GigWithDetails
       ...row.setlist,
       items: row.setlist.items.map(({ bandSong, ...item }) => ({
         ...item,
-        song: { title: bandSong.song.title, key: bandSong.song.key, singer: bandSong.singer },
+        song: {
+          title: bandSong.song.title,
+          key: bandSong.song.key,
+          singer: bandSong.singer,
+          performanceNotes: bandSong.performanceNotes,
+        },
       })),
     },
     amountContracted: toStr(row.amountContracted),

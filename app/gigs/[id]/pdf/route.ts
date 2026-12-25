@@ -13,7 +13,7 @@ function formatDate(d: Date) {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params
@@ -23,12 +23,14 @@ export async function GET(
     return new Response('Not found', { status: 404 })
   }
 
+  const showNotes = new URL(request.url).searchParams.get('notes') === '1'
   const layout = buildPrintLayout(gig.setlist.items)
   const buffer = await renderToBuffer(
     GigSetlistPdf({
       venueName: gig.venue.name,
       date: formatDate(gig.date),
       layout,
+      showNotes,
     }),
   )
 
@@ -38,7 +40,7 @@ export async function GET(
   return new Response(new Uint8Array(buffer), {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${fileSafeVenue}-${fileSafeDate}-setlist.pdf"`,
+      'Content-Disposition': `attachment; filename="${fileSafeVenue}-${fileSafeDate}-setlist${showNotes ? '-with-notes' : ''}.pdf"`,
     },
   })
 }

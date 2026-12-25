@@ -1,4 +1,6 @@
+import { Fragment } from 'react'
 import { Document, Page, View, Text, StyleSheet } from '@react-pdf/renderer'
+import { splitLongWord, toPdfText } from '@/lib/pdf/pdf-text'
 import type { PrintLayout } from '@/lib/setlist-print'
 
 const styles = StyleSheet.create({
@@ -23,6 +25,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 18,
     alignItems: 'flex-start',
+  },
+  // Equal-height columns: a column that ends early is otherwise dropped from the next page, and
+  // the ones still running slide into its place.
+  columnsWithNotes: {
+    alignItems: 'stretch',
   },
   column: {
     flex: 1,
@@ -82,15 +89,36 @@ const styles = StyleSheet.create({
     fontSize: 14,
     paddingLeft: 4,
   },
+  notes: {
+    fontSize: 12,
+    lineHeight: 1.25,
+    paddingLeft: 28,
+    marginBottom: 4,
+  },
+  notesSm: {
+    fontSize: 12,
+    lineHeight: 1.25,
+    paddingLeft: 24,
+    marginBottom: 4,
+  },
 })
+
+function Notes({ text, small = false }: { text: string; small?: boolean }) {
+  return (
+    <Text style={small ? styles.notesSm : styles.notes} hyphenationCallback={splitLongWord}>
+      {toPdfText(text)}
+    </Text>
+  )
+}
 
 export type GigSetlistPdfProps = {
   venueName: string
   date: string
   layout: PrintLayout
+  showNotes?: boolean
 }
 
-export function GigSetlistPdf({ venueName, date, layout }: GigSetlistPdfProps) {
+export function GigSetlistPdf({ venueName, date, layout, showNotes = false }: GigSetlistPdfProps) {
   return (
     <Document>
       <Page size="LETTER" orientation="landscape" style={styles.page}>
@@ -99,7 +127,7 @@ export function GigSetlistPdf({ venueName, date, layout }: GigSetlistPdfProps) {
           <Text style={styles.date}>{date}</Text>
         </View>
 
-        <View style={styles.columns}>
+        <View style={showNotes ? [styles.columns, styles.columnsWithNotes] : styles.columns}>
           {layout.columns.map((column, colIndex) => {
             const isFirst = colIndex === 0
             const isLast = colIndex === layout.columns.length - 1
@@ -110,10 +138,13 @@ export function GigSetlistPdf({ venueName, date, layout }: GigSetlistPdfProps) {
                   <View style={styles.soundcheckBlock}>
                     <Text style={styles.secLabelSm}>Soundcheck</Text>
                     {layout.soundcheck.map((song) => (
-                      <View key={song.displayNumber} style={styles.songSm}>
-                        <Text style={styles.numSm}>{song.displayNumber}.</Text>
-                        <Text>{song.title}</Text>
-                      </View>
+                      <Fragment key={song.displayNumber}>
+                        <View minPresenceAhead={showNotes && song.notes ? 20 : undefined} style={styles.songSm}>
+                          <Text style={styles.numSm}>{song.displayNumber}.</Text>
+                          <Text>{song.title}</Text>
+                        </View>
+                        {showNotes && song.notes && <Notes text={song.notes} small />}
+                      </Fragment>
                     ))}
                   </View>
                 )}
@@ -121,11 +152,14 @@ export function GigSetlistPdf({ venueName, date, layout }: GigSetlistPdfProps) {
                 <View style={styles.setBlock}>
                   <Text style={styles.secLabel}>{column.label}</Text>
                   {column.songs.map((song) => (
-                    <View key={song.displayNumber} style={styles.song}>
-                      <Text style={styles.num}>{song.displayNumber}.</Text>
-                      <Text>{song.title}</Text>
-                      {song.key && <Text style={styles.key}>{song.key}</Text>}
-                    </View>
+                    <Fragment key={song.displayNumber}>
+                      <View minPresenceAhead={showNotes && song.notes ? 20 : undefined} style={styles.song}>
+                        <Text style={styles.num}>{song.displayNumber}.</Text>
+                        <Text>{song.title}</Text>
+                        {song.key && <Text style={styles.key}>{song.key}</Text>}
+                      </View>
+                      {showNotes && song.notes && <Notes text={song.notes} />}
+                    </Fragment>
                   ))}
                 </View>
 
@@ -133,10 +167,13 @@ export function GigSetlistPdf({ venueName, date, layout }: GigSetlistPdfProps) {
                   <View style={styles.encoreBlock}>
                     <Text style={styles.secLabel}>Encore</Text>
                     {layout.encore.map((song) => (
-                      <View key={song.displayNumber} style={styles.song}>
-                        <Text style={styles.num}>{song.displayNumber}.</Text>
-                        <Text>{song.title}</Text>
-                      </View>
+                      <Fragment key={song.displayNumber}>
+                        <View minPresenceAhead={showNotes && song.notes ? 20 : undefined} style={styles.song}>
+                          <Text style={styles.num}>{song.displayNumber}.</Text>
+                          <Text>{song.title}</Text>
+                        </View>
+                        {showNotes && song.notes && <Notes text={song.notes} />}
+                      </Fragment>
                     ))}
                   </View>
                 )}

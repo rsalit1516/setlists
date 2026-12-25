@@ -169,7 +169,7 @@ export type GigSetlistItem = {
   section: SetSection
   setNumber: number
   wasPlayed: boolean | null
-  song: { title: string; key: string | null; singer: string | null }
+  song: { title: string; key: string | null; singer: string | null; performanceNotes: string | null }
 }
 
 export type PerformanceSong = {

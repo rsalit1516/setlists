@@ -8,6 +8,7 @@ const SPLIT_THRESHOLD = 14
 export type PrintSong = {
   title: string
   key: string | null
+  notes: string | null
   displayNumber: number
 }
 
@@ -22,11 +23,12 @@ export type PrintLayout = {
   encore: PrintSong[]
 }
 
-function toPrintSongs(items: GigSetlistItem[]): PrintSong[] {
+function toPrintSongs(items: GigSetlistItem[], firstNumber = 1): PrintSong[] {
   return items.map((item, i) => ({
     title: item.song.title,
     key: item.song.key,
-    displayNumber: i + 1,
+    notes: item.song.performanceNotes,
+    displayNumber: firstNumber + i,
   }))
 }
 
@@ -43,14 +45,7 @@ export function buildPrintLayout(items: GigSetlistItem[]): PrintLayout {
       encore,
       columns: [
         { label: 'Set 1', songs: toPrintSongs(main.slice(0, mid)) },
-        {
-          label: 'Set 1 (cont.)',
-          songs: main.slice(mid).map((item, i) => ({
-            title: item.song.title,
-            key: item.song.key,
-            displayNumber: mid + i + 1,
-          })),
-        },
+        { label: 'Set 1 (cont.)', songs: toPrintSongs(main.slice(mid), mid + 1) },
       ],
     }
   }

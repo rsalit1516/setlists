@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getBandContext } from '@/lib/band'
@@ -30,6 +31,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { buildPrintLayout } from '@/lib/setlist-print'
@@ -190,10 +192,15 @@ export default async function GigPage({
             <DropdownMenuTrigger className="flex items-center gap-1 rounded-sm text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
               Export <span className="text-[10px]">▾</span>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-[150px]">
+            <DropdownMenuContent align="start" className="min-w-56">
               <PrintMenuItem />
-              <DropdownMenuItem render={<a href={`/gigs/${gig.id}/pdf`} />}>
+              <DropdownMenuItem className="min-h-11" render={<a href={`/gigs/${gig.id}/pdf`} />}>
                 Download PDF
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <PrintMenuItem withNotes />
+              <DropdownMenuItem className="min-h-11" render={<a href={`/gigs/${gig.id}/pdf?notes=1`} />}>
+                Download PDF with Notes
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -538,10 +545,13 @@ export default async function GigPage({
                   <div className="print-sc-block">
                     <div className="print-sec-label-sm">Soundcheck</div>
                     {printLayout.soundcheck.map((song) => (
-                      <div key={song.displayNumber} className="print-song-sm">
-                        <span className="print-num-sm">{song.displayNumber}.</span>
-                        <span>{song.title}</span>
-                      </div>
+                      <Fragment key={song.displayNumber}>
+                        <div className="print-song-sm">
+                          <span className="print-num-sm">{song.displayNumber}.</span>
+                          <span>{song.title}</span>
+                        </div>
+                        {song.notes && <div className="print-notes print-notes-sm">{song.notes}</div>}
+                      </Fragment>
                     ))}
                   </div>
                 )}
@@ -550,11 +560,14 @@ export default async function GigPage({
                 <div className="print-set-block">
                   <div className="print-sec-label">{column.label}</div>
                   {column.songs.map((song) => (
-                    <div key={song.displayNumber} className="print-song">
-                      <span className="print-num">{song.displayNumber}.</span>
-                      <span>{song.title}</span>
-                      {song.key && <span className="print-key">{song.key}</span>}
-                    </div>
+                    <Fragment key={song.displayNumber}>
+                      <div className="print-song">
+                        <span className="print-num">{song.displayNumber}.</span>
+                        <span>{song.title}</span>
+                        {song.key && <span className="print-key">{song.key}</span>}
+                      </div>
+                      {song.notes && <div className="print-notes">{song.notes}</div>}
+                    </Fragment>
                   ))}
                 </div>
 
@@ -563,10 +576,13 @@ export default async function GigPage({
                   <div className="print-encore-block">
                     <div className="print-sec-label">Encore</div>
                     {printLayout.encore.map((song) => (
-                      <div key={song.displayNumber} className="print-song">
-                        <span className="print-num">{song.displayNumber}.</span>
-                        <span>{song.title}</span>
-                      </div>
+                      <Fragment key={song.displayNumber}>
+                        <div className="print-song">
+                          <span className="print-num">{song.displayNumber}.</span>
+                          <span>{song.title}</span>
+                        </div>
+                        {song.notes && <div className="print-notes">{song.notes}</div>}
+                      </Fragment>
                     ))}
                   </div>
                 )}
