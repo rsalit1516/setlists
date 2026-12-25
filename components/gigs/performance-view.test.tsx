@@ -45,6 +45,17 @@ const gig: GigPerformanceData = {
 }
 
 beforeEach(() => {
+  // jsdom has no layout or ResizeObserver; the real one reports once as soon as it observes.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private callback: () => void) {}
+      observe() {
+        this.callback()
+      }
+      disconnect() {}
+    }
+  )
   vi.stubGlobal('navigator', {
     ...navigator,
     serviceWorker: { register: vi.fn().mockResolvedValue(undefined) },
@@ -309,6 +320,28 @@ describe('PerformanceView notes panel', () => {
 
     fireEvent.click(screen.getByText('Chart'))
     expect(text().textContent).toBe('Solos:\n1. Guitar')
+  })
+
+  it('fades the bottom edge and says "More" only while there are more notes below', () => {
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300)
+    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100)
+    const text = () => screen.getByRole('group', { name: 'Notes text' })
+    const { unmount } = render(<PerformanceView gig={withNotes('Long notes')} />)
+    expect(text().className).toContain('mask-b-from')
+    expect(screen.getByText('More ↓')).toBeInTheDocument()
+
+    text().scrollTop = 200
+    fireEvent.scroll(text())
+    expect(text().className).not.toContain('mask-b-from')
+    expect(screen.queryByText('More ↓')).not.toBeInTheDocument()
+    unmount()
+
+    scrollHeight.mockReturnValue(100)
+    render(<PerformanceView gig={withNotes('Short')} />)
+    expect(text().className).not.toContain('mask-b-from')
+    expect(screen.queryByText('More ↓')).not.toBeInTheDocument()
+    scrollHeight.mockRestore()
+    clientHeight.mockRestore()
   })
 
   it('shows no panel for a song without notes', () => {
