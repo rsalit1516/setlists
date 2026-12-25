@@ -220,6 +220,32 @@
 .print-num         { min-width: 24pt; text-align: right; color: #555; flex-shrink: 0; }
 .print-num-sm      { min-width: 20pt; text-align: right; color: #555; flex-shrink: 0; }
 .print-key         { margin-left: auto; color: #555; font-size: 14pt; flex-shrink: 0; padding-left: 4pt; }
+/*
+ * Notes are always in the page but hidden, so a plain print (including Ctrl+P) has none.
+ * PrintMenuItem sets data-print-notes on <html> for a print with notes.
+ */
+.print-notes       { display: none; }
+[data-print-notes] .print-notes {
+  display: block; padding-left: 28pt; margin-bottom: 4pt;
+  font-size: 12pt; line-height: 1.25;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+[data-print-notes] .print-notes-sm { padding-left: 24pt; }
+/*
+ * Notes can push one column onto more pages than its neighbours. Each column is placed from the left
+ * edge by its own margin (the -100% stops them affecting each other), so set 2 stays on the right
+ * even on a page where set 1 has already ended.
+ */
+[data-print-notes] .print-column { margin-right: -100%; }
+[data-print-notes] .print-columns-cols-2 .print-column:nth-child(2) { margin-left: 50%; }
+[data-print-notes] .print-columns-cols-3 .print-column:nth-child(2) { margin-left: 33.333%; }
+[data-print-notes] .print-columns-cols-3 .print-column:nth-child(3) { margin-left: 66.666%; }
+[data-print-notes] .print-columns-cols-4 .print-column:nth-child(2) { margin-left: 25%; }
+[data-print-notes] .print-columns-cols-4 .print-column:nth-child(3) { margin-left: 50%; }
+[data-print-notes] .print-columns-cols-4 .print-column:nth-child(4) { margin-left: 75%; }
+/* Cancels the page wrapper's bottom padding, which could spill onto a blank last page. */
+[data-print-notes] .print-layout { margin-bottom: -1.5rem; }
+[data-print-notes] :is(.print-song, .print-song-sm):has(+ .print-notes) { break-after: avoid; }
 
 /*
  * Rich text lyrics/notes — shared by the Tiptap editor (components/songs/lyrics-editor.tsx)

@@ -47,7 +47,7 @@ const mockGig = {
         section: 'MAIN',
         setNumber: 1,
         wasPlayed: null,
-        bandSong: { singer: 'Alice', song: { title: 'Friend of the Devil', key: 'G' } },
+        bandSong: { singer: 'Alice', performanceNotes: 'Cold ending', song: { title: 'Friend of the Devil', key: 'G' } },
       },
     ],
   },
@@ -182,10 +182,10 @@ describe('getGig', () => {
     )
   })
 
-  it("flattens each setlist item's song to title, generic key and the band's singer", async () => {
+  it("flattens each setlist item's song to title, generic key and the band's singer and notes", async () => {
     vi.mocked(prisma.gig.findFirst).mockResolvedValue(mockGig as never)
     const result = await getGig('band-1', 'gig-1')
-    expect(result?.setlist.items[0].song).toEqual({ title: 'Friend of the Devil', key: 'G', singer: 'Alice' })
+    expect(result?.setlist.items[0].song).toEqual({ title: 'Friend of the Devil', key: 'G', singer: 'Alice', performanceNotes: 'Cold ending' })
     expect(result?.setlist.items[0]).not.toHaveProperty('bandSong')
   })
 
