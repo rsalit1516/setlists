@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { PerformanceView } from './performance-view'
 import type { GigPerformanceData } from '@/lib/types'
 
@@ -22,6 +23,7 @@ const gig: GigPerformanceData = {
         lyrics: '<p>She\'s got a "cheap sunglasses" line</p><p>And a second line, don\'t stop</p>',
         chartFileUrl: null,
         chartFileType: null,
+        performanceNotes: null,
       },
     },
     {
@@ -36,12 +38,24 @@ const gig: GigPerformanceData = {
         lyrics: null,
         chartFileUrl: 'https://blob.example.com/charts/bertha.pdf',
         chartFileType: 'application/pdf',
+        performanceNotes: null,
       },
     },
   ],
 }
 
 beforeEach(() => {
+  // jsdom has no layout or ResizeObserver; the real one reports once as soon as it observes.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private callback: () => void) {}
+      observe() {
+        this.callback()
+      }
+      disconnect() {}
+    }
+  )
   vi.stubGlobal('navigator', {
     ...navigator,
     serviceWorker: { register: vi.fn().mockResolvedValue(undefined) },
@@ -140,6 +154,7 @@ describe('PerformanceView', () => {
             ...gig.items[0].song,
             chartFileUrl: 'https://blob.example.com/charts/fotd.png',
             chartFileType: 'image/png',
+            performanceNotes: null,
           },
         },
       ],
@@ -170,6 +185,7 @@ describe('PerformanceView', () => {
             lyrics: null,
             chartFileUrl: 'https://blob.example.com/charts/bertha.pdf',
             chartFileType: 'application/pdf',
+            performanceNotes: null,
           },
         },
       ],
@@ -191,7 +207,7 @@ describe('PerformanceView', () => {
           order: 0,
           section: 'MAIN',
           setNumber: 1,
-          song: { title: 'Silent Song', key: null, bpm: null, lyrics: null, chartFileUrl: null, chartFileType: null },
+          song: { title: 'Silent Song', key: null, bpm: null, lyrics: null, chartFileUrl: null, chartFileType: null, performanceNotes: null },
         },
       ],
     }
@@ -233,7 +249,7 @@ describe('PerformanceView', () => {
           order: 2,
           section: 'MAIN',
           setNumber: 1,
-          song: { title: 'Sugar Magnolia', key: 'G', bpm: null, lyrics: '<p>Sunshine daydream</p>', chartFileUrl: null, chartFileType: null },
+          song: { title: 'Sugar Magnolia', key: 'G', bpm: null, lyrics: '<p>Sunshine daydream</p>', chartFileUrl: null, chartFileType: null, performanceNotes: null },
         },
       ],
     }
@@ -280,5 +296,113 @@ describe('PerformanceView', () => {
   it('shows an empty-state message when the setlist has no songs', () => {
     render(<PerformanceView gig={{ ...gig, items: [] }} />)
     expect(screen.getByText('This setlist has no songs yet.')).toBeInTheDocument()
+  })
+})
+
+describe('PerformanceView notes panel', () => {
+  const withNotes = (...notes: (string | null)[]): GigPerformanceData => ({
+    ...gig,
+    items: notes.map((performanceNotes, i) => ({
+      ...gig.items[0],
+      id: `item-${i + 1}`,
+      order: i,
+      song: { ...gig.items[0].song, title: `Song ${i + 1}`, performanceNotes },
+    })),
+  })
+  const panel = () => screen.queryByRole('region', { name: 'Performance notes' })
+  const heading = (name: string) => screen.getByRole('heading', { name })
+
+  it('shows notes with their line breaks on both tabs', () => {
+    render(<PerformanceView gig={withNotes('Solos:\n1. Guitar')} />)
+    const text = () => screen.getByRole('group', { name: 'Notes text' })
+    expect(text().textContent).toBe('Solos:\n1. Guitar')
+    expect(text()).toHaveClass('whitespace-pre-wrap')
+
+    fireEvent.click(screen.getByText('Chart'))
+    expect(text().textContent).toBe('Solos:\n1. Guitar')
+  })
+
+  it('fades the bottom edge and says "More" only while there are more notes below', () => {
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300)
+    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100)
+    const text = () => screen.getByRole('group', { name: 'Notes text' })
+    const { unmount } = render(<PerformanceView gig={withNotes('Long notes')} />)
+    expect(text().className).toContain('mask-b-from')
+    expect(screen.getByText('More ↓')).toBeInTheDocument()
+
+    text().scrollTop = 200
+    fireEvent.scroll(text())
+    expect(text().className).not.toContain('mask-b-from')
+    expect(screen.queryByText('More ↓')).not.toBeInTheDocument()
+    unmount()
+
+    scrollHeight.mockReturnValue(100)
+    render(<PerformanceView gig={withNotes('Short')} />)
+    expect(text().className).not.toContain('mask-b-from')
+    expect(screen.queryByText('More ↓')).not.toBeInTheDocument()
+    scrollHeight.mockRestore()
+    clientHeight.mockRestore()
+  })
+
+  it('shows no panel for a song without notes', () => {
+    render(<PerformanceView gig={withNotes(null)} />)
+    expect(panel()).not.toBeInTheDocument()
+  })
+
+  it('stays collapsed across songs, including past one without notes', async () => {
+    const user = userEvent.setup()
+    render(<PerformanceView gig={withNotes('First cue', null, 'Third cue')} />)
+
+    await user.click(screen.getByRole('button', { name: 'Notes' }))
+    expect(screen.queryByText('First cue')).not.toBeInTheDocument()
+
+    await user.click(screen.getByText('Next ▶'))
+    expect(panel()).not.toBeInTheDocument()
+    await user.click(screen.getByText('Next ▶'))
+    expect(screen.queryByText('Third cue')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Notes', expanded: false }))
+    expect(screen.getByText('Third cue')).toBeInTheDocument()
+  })
+
+  it('ignores swipes that start on the panel, but not on the lyrics', () => {
+    render(<PerformanceView gig={withNotes('First cue', 'Second cue')} />)
+    const swipeLeft = (el: Element) => {
+      fireEvent.touchStart(el, { touches: [{ clientX: 300 }] })
+      fireEvent.touchEnd(el, { changedTouches: [{ clientX: 100 }] })
+    }
+    swipeLeft(screen.getByText('First cue'))
+    expect(heading('Song 1')).toBeInTheDocument()
+
+    swipeLeft(screen.getByText(/cheap sunglasses/))
+    expect(heading('Song 2')).toBeInTheDocument()
+  })
+
+  it('keeps arrow keys and Space in the panel while it has keyboard focus', async () => {
+    const user = userEvent.setup()
+    render(<PerformanceView gig={withNotes('First cue', 'Second cue')} />)
+
+    screen.getByRole('group', { name: 'Notes text' }).focus()
+    await user.keyboard('{ArrowRight} ')
+    expect(heading('Song 1')).toBeInTheDocument()
+
+    screen.getByRole('button', { name: 'Notes' }).focus()
+    await user.keyboard(' ')
+    expect(heading('Song 1')).toBeInTheDocument()
+    expect(screen.queryByText('First cue')).not.toBeInTheDocument()
+  })
+
+  it('gives the keys back to song navigation after the panel is tapped, so foot pedals keep working', async () => {
+    const user = userEvent.setup()
+    render(<PerformanceView gig={withNotes('First cue', 'Second cue', 'Third cue')} />)
+
+    await user.click(screen.getByText('First cue'))
+    expect(heading('Song 1')).toBeInTheDocument()
+    await user.keyboard('{ArrowRight}')
+    expect(heading('Song 2')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Notes' }))
+    await user.keyboard('{ArrowRight}')
+    expect(heading('Song 3')).toBeInTheDocument()
   })
 })

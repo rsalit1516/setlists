@@ -18,6 +18,7 @@ const makeSong = (overrides: Partial<Song> & Pick<Song, 'id' | 'title' | 'status
   key: null,
   singer: null,
   keyboardRequired: false,
+  performanceNotes: null,
   durationSeconds: null,
   bpm: null,
   lyricsUrl: null,

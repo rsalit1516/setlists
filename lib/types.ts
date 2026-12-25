@@ -80,6 +80,7 @@ export type Song = {
   singer: string | null
   status: SongStatus
   keyboardRequired: boolean
+  performanceNotes: string | null
   durationSeconds: number | null
   bpm: number | null
   lyricsUrl: string | null
@@ -168,7 +169,7 @@ export type GigSetlistItem = {
   section: SetSection
   setNumber: number
   wasPlayed: boolean | null
-  song: { title: string; key: string | null; singer: string | null }
+  song: { title: string; key: string | null; singer: string | null; performanceNotes: string | null }
 }
 
 export type PerformanceSong = {
@@ -184,6 +185,7 @@ export type PerformanceSong = {
     lyricsSource?: LyricsSource | null
     chartFileUrl: string | null
     chartFileType: string | null
+    performanceNotes: string | null
   }
 }
 

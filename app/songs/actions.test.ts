@@ -103,6 +103,7 @@ function buildFormData(overrides: Record<string, string> = {}): FormData {
     singer: '',
     status: 'WISH',
     keyboardRequired: 'false',
+    performanceNotes: '',
     duration: '',
     bpm: '',
     lyrics: '',
@@ -260,6 +261,56 @@ describe('createSong', () => {
     expect(data).not.toHaveProperty('singer')
     expect(data).not.toHaveProperty('status')
     expect(data).not.toHaveProperty('keyboardRequired')
+  })
+})
+
+describe('performance notes', () => {
+  beforeEach(() => {
+    vi.mocked(prisma.song.create).mockResolvedValue({ id: 'song-1' } as never)
+    vi.mocked(prisma.song.update).mockResolvedValue({} as never)
+    vi.mocked(prisma.bandSong.update).mockResolvedValue({} as never)
+    mockBandSong()
+  })
+
+  it("createSong stores them on the band's entry, never on the shared song", async () => {
+    await expect(createSong(null, buildFormData({ performanceNotes: 'Keys solo first' }))).rejects.toThrow('REDIRECT:/songs')
+
+    const { data } = vi.mocked(prisma.song.create).mock.calls[0][0] as { data: Record<string, unknown> }
+    expect(data).toMatchObject({ bandSongs: { create: { performanceNotes: 'Keys solo first' } } })
+    expect(data).not.toHaveProperty('performanceNotes')
+  })
+
+  it('updateSong keeps line breaks, storing browser CRLFs as LF', async () => {
+    const fd = buildFormData({ id: 'bs-1', performanceNotes: ' Solos:\r\n1. Guitar\r\n\r\n2. Keys\r\n' })
+
+    await expect(updateSong(null, fd)).rejects.toThrow('REDIRECT:/songs')
+
+    expect(prisma.bandSong.update).toHaveBeenCalledWith({
+      where: { id: 'bs-1' },
+      data: expect.objectContaining({ performanceNotes: 'Solos:\n1. Guitar\n\n2. Keys' }),
+    })
+  })
+
+  it.each(['', '  \r\n\t '])('updateSong clears them when submitted as %j', async (performanceNotes) => {
+    await expect(updateSong(null, buildFormData({ id: 'bs-1', performanceNotes }))).rejects.toThrow('REDIRECT:/songs')
+
+    expect(prisma.bandSong.update).toHaveBeenCalledWith({
+      where: { id: 'bs-1' },
+      data: expect.objectContaining({ performanceNotes: null }),
+    })
+  })
+
+  it("saves them on a shared song the band can't otherwise edit", async () => {
+    mockBandSong({ ownerBandId: null })
+    mockBand({ isPlatformAdmin: false })
+
+    await expect(updateSong(null, buildFormData({ id: 'bs-1', performanceNotes: 'Cold ending' }))).rejects.toThrow('REDIRECT:/songs')
+
+    expect(prisma.song.update).not.toHaveBeenCalled()
+    expect(prisma.bandSong.update).toHaveBeenCalledWith({
+      where: { id: 'bs-1' },
+      data: expect.objectContaining({ performanceNotes: 'Cold ending' }),
+    })
   })
 })
 
@@ -437,7 +488,7 @@ describe('updateSong', () => {
 
     expect(prisma.bandSong.update).toHaveBeenCalledWith({
       where: { id: 'bs-1' },
-      data: { singer: null, status: 'SHELVED', keyboardRequired: false },
+      data: { singer: null, status: 'SHELVED', keyboardRequired: false, performanceNotes: null },
     })
     const { data } = vi.mocked(prisma.song.update).mock.calls[0][0] as { data: Record<string, unknown> }
     expect(data).not.toHaveProperty('status')
