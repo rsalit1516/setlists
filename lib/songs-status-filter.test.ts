@@ -1,47 +1,33 @@
 import { describe, it, expect } from 'vitest'
-import { isSongsStatusFilter, resolveSongsStatusFilter } from './songs-status-filter'
+import { parseStatusFilterValue, resolveSongsStatusFilter } from './songs-status-filter'
 
-describe('isSongsStatusFilter', () => {
-  it('accepts each known status, including ALL', () => {
-    expect(isSongsStatusFilter('ALL')).toBe(true)
-    expect(isSongsStatusFilter('READY')).toBe(true)
-    expect(isSongsStatusFilter('IN_PROGRESS')).toBe(true)
-    expect(isSongsStatusFilter('WISH')).toBe(true)
+describe('parseStatusFilterValue', () => {
+  it('reads several statuses, in display order', () => {
+    expect(parseStatusFilterValue('WISH, READY')).toEqual(['READY', 'WISH'])
   })
 
-  it('rejects unknown or missing values', () => {
-    expect(isSongsStatusFilter('bogus')).toBe(false)
-    expect(isSongsStatusFilter(null)).toBe(false)
-    expect(isSongsStatusFilter(undefined)).toBe(false)
-    expect(isSongsStatusFilter('')).toBe(false)
+  it('drops unknown values, including the old ALL', () => {
+    expect(parseStatusFilterValue('READY,bogus')).toEqual(['READY'])
+    expect(parseStatusFilterValue('ALL')).toEqual([])
+  })
+
+  it('treats a missing or empty value as no filter', () => {
+    expect(parseStatusFilterValue(null)).toEqual([])
+    expect(parseStatusFilterValue(undefined)).toEqual([])
+    expect(parseStatusFilterValue('')).toEqual([])
   })
 })
 
 describe('resolveSongsStatusFilter', () => {
-  it('prefers a valid URL param over the cookie', () => {
-    expect(resolveSongsStatusFilter('READY', 'WISH')).toBe('READY')
+  it('prefers the URL param over the cookie', () => {
+    expect(resolveSongsStatusFilter('READY', 'WISH')).toEqual(['READY'])
   })
 
   it('falls back to the cookie when the URL param is absent', () => {
-    expect(resolveSongsStatusFilter(null, 'WISH')).toBe('WISH')
+    expect(resolveSongsStatusFilter(undefined, 'WISH,SHELVED')).toEqual(['WISH', 'SHELVED'])
   })
 
-  it('falls back to the cookie when the URL param is invalid', () => {
-    expect(resolveSongsStatusFilter('bogus', 'READY')).toBe('READY')
-  })
-
-  it('defaults to ALL when neither the URL param nor the cookie is valid', () => {
-    expect(resolveSongsStatusFilter(null, null)).toBe('ALL')
-    expect(resolveSongsStatusFilter('bogus', 'bogus')).toBe('ALL')
-  })
-
-  it('treats an explicit ALL URL param as a real selection, not a no-op', () => {
-    // Regression: clearing the filter must persist "ALL" rather than falling
-    // through to whatever status the cookie last remembered.
-    expect(resolveSongsStatusFilter('ALL', 'READY')).toBe('ALL')
-  })
-
-  it('remembers a previously-cleared ALL cookie on a fresh visit', () => {
-    expect(resolveSongsStatusFilter(null, 'ALL')).toBe('ALL')
+  it('treats an explicit empty URL param as no filter, not "fall back to cookie"', () => {
+    expect(resolveSongsStatusFilter('', 'WISH')).toEqual([])
   })
 })

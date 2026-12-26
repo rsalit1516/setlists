@@ -81,7 +81,7 @@ describe("getSongs", () => {
     vi.mocked(prisma.bandSong.findMany).mockResolvedValue([
       { ...bandSong, song: { ...song, genres: [genreDead] } },
     ] as never);
-    const result = await getSongs("band-1", undefined, undefined, true);
+    const result = await getSongs("band-1", undefined, true);
     expect(result).toEqual([{ ...resolved, genres: [genreDead] }]);
     expect(prisma.bandSong.findMany).toHaveBeenCalledWith({
       where: { bandId: "band-1", isActive: true, song: { isActive: true } },
@@ -102,28 +102,6 @@ describe("getSongs", () => {
       expect.objectContaining({
         where: { bandId: "band-1", isActive: true, status: "READY", song: { isActive: true } },
       })
-    );
-  });
-
-  it("filters by genre ids when provided, matching any of them", async () => {
-    vi.mocked(prisma.bandSong.findMany).mockResolvedValue([]);
-    await getSongs("band-1", undefined, ["genre-1", "genre-2"], true);
-    expect(prisma.bandSong.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          bandId: "band-1",
-          isActive: true,
-          song: { isActive: true, genres: { some: { id: { in: ["genre-1", "genre-2"] } } } },
-        },
-      })
-    );
-  });
-
-  it("ignores an empty genre ids array", async () => {
-    vi.mocked(prisma.bandSong.findMany).mockResolvedValue([]);
-    await getSongs("band-1", undefined, []);
-    expect(prisma.bandSong.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { bandId: "band-1", isActive: true, song: { isActive: true } } })
     );
   });
 

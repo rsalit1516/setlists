@@ -7,7 +7,8 @@ import { cookies } from 'next/headers'
 import { uploadChartFile, deleteChartFile } from '@/lib/services/azure-blob'
 import { sanitizeLyricsHtml } from '@/lib/services/sanitize-lyrics'
 import { importLyricsForSong, type ImportOutcome } from '@/lib/services/lyrics-import'
-import { SONGS_GENRES_COOKIE, parseGenreFilterValue, toggleGenreId } from '@/lib/songs-genre-filter'
+import { SONGS_GENRES_COOKIE } from '@/lib/songs-genre-filter'
+import { SONGS_STATUSES_COOKIE, parseStatusFilterValue } from '@/lib/songs-status-filter'
 import { parseBpm } from '@/lib/bpm'
 import { canEditSong, getBandContext } from '@/lib/band'
 import { assertOwned, NotFoundError } from '@/lib/ownership'
@@ -267,24 +268,23 @@ export async function deleteSong(id: string): Promise<void> {
 // Server Action, not a Link-to-GET-route-handler (the previous app/api/genre-filter/route.ts
 // approach) — a GET reachable via <Link href> gets invoked by Next.js's automatic viewport
 // prefetching (see node_modules/next/dist/docs/.../prefetching.md, "Triggering unwanted
-// side-effects during prefetching"), which was silently flipping the genre-filter cookie in
+// side-effects during prefetching"), which was silently flipping the filter cookies in
 // the background since every pill sits in the viewport at once. A Server Action is a POST,
-// never prefetched. See #72.
-export async function toggleSongsGenreFilter(genreId: string): Promise<void> {
+// never prefetched. See #72, #184.
+export async function saveSongsFilters(statuses: string[], genreIds: string[]): Promise<void> {
   const cookieStore = await cookies()
-  const current = parseGenreFilterValue(cookieStore.get(SONGS_GENRES_COOKIE)?.value)
-  const next = toggleGenreId(current, genreId)
-
-  const validGenres = next.length
-    ? await prisma.genre.findMany({ where: { id: { in: next }, isActive: true }, select: { id: true } })
+  const validGenres = genreIds.length
+    ? await prisma.genre.findMany({ where: { id: { in: genreIds }, isActive: true }, select: { id: true } })
     : []
 
-  cookieStore.set(SONGS_GENRES_COOKIE, validGenres.map((g) => g.id).join(','), {
+  const options = {
     maxAge: 60 * 60 * 24 * 365,
     path: '/',
     sameSite: 'lax',
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-  })
+  } as const
+  cookieStore.set(SONGS_STATUSES_COOKIE, parseStatusFilterValue(statuses.join(',')).join(','), options)
+  cookieStore.set(SONGS_GENRES_COOKIE, validGenres.map((g) => g.id).join(','), options)
   revalidatePath('/songs')
 }
