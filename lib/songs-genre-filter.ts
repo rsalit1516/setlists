@@ -1,7 +1,7 @@
 // Genre selections don't fit app/api/preferences/route.ts's allowlist model
 // (a small, statically known set of values per cookie) — the set of genre
 // ids is dynamic and DB-generated, so this filter gets its own cookie, set by
-// the toggleSongsGenreFilter Server Action (app/songs/actions.ts), which
+// the saveSongsFilters Server Action (app/songs/actions.ts), which
 // validates against the live set of active genres instead of a hardcoded
 // array. See #69, #72.
 export const SONGS_GENRES_COOKIE = 'songs-genres'

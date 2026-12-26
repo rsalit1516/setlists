@@ -13,7 +13,6 @@ type BandSongWithSong = Parameters<typeof resolveSong>[0] & { song: Parameters<t
 export async function getSongs(
   bandId: string,
   status?: SongStatus,
-  genreIds?: string[],
   includeGenres = false
 ): Promise<Song[]> {
   const rows = (await prisma.bandSong.findMany({
@@ -21,10 +20,7 @@ export async function getSongs(
       bandId,
       isActive: true,
       ...(status ? { status } : {}),
-      song: {
-        isActive: true,
-        ...(genreIds?.length ? { genres: { some: { id: { in: genreIds } } } } : {}),
-      },
+      song: { isActive: true },
     },
     include: { song: includeGenres ? { include: { genres: true } } : true },
     orderBy: { song: { title: 'asc' } },

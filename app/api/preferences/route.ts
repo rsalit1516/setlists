@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { GIGS_VIEW_COOKIE, GIGS_VIEWS } from '@/lib/gigs-view'
-import { SONGS_STATUS_COOKIE, SONGS_STATUS_FILTERS } from '@/lib/songs-status-filter'
 import { STALE_WINDOW_COOKIE, STALE_WINDOW_OPTIONS } from '@/lib/stale-window'
 import {
   GAP_DAYS_COOKIE,
@@ -26,7 +25,6 @@ type PreferenceCookieConfig = {
 // Add an entry here for each new persisted filter (#57, #58, #87, ...).
 const PREFERENCE_COOKIES: Record<string, PreferenceCookieConfig> = {
   [GIGS_VIEW_COOKIE]: { allowedValues: GIGS_VIEWS, defaultValue: 'compact' },
-  [SONGS_STATUS_COOKIE]: { allowedValues: SONGS_STATUS_FILTERS, defaultValue: 'ALL' },
   [STALE_WINDOW_COOKIE]: { allowedValues: STALE_WINDOW_OPTIONS, defaultValue: '10' },
   [GAP_DAYS_COOKIE]: { allowedValues: GAP_DAYS_OPTIONS, defaultValue: '14' },
   [GAP_LOOKAHEAD_COOKIE]: { allowedValues: GAP_LOOKAHEAD_OPTIONS, defaultValue: '6' },
