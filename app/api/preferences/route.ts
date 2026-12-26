@@ -14,6 +14,9 @@ import { isSafeRedirectPath, resolveOrigin } from '@/lib/http-redirect'
 // cookie and redirects back to the page that linked here. One shared route
 // for every persisted filter (#56) instead of each one hand-rolling its own
 // (the original was app/gigs/view/route.ts, from #46).
+//
+// Any <Link> to this route must set prefetch={false}, or Next.js requests it on
+// sight and the cookie changes without a click (#72, #184, #186).
 type PreferenceCookieConfig = {
   allowedValues: readonly string[]
   defaultValue: string
