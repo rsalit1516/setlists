@@ -129,7 +129,7 @@ describe('DataTable', () => {
     expect(screen.getByText('Page 2 of 3')).toBeInTheDocument()
 
     await user.click(screen.getByRole('combobox', { name: 'Rows per page' }))
-    await user.click(screen.getByRole('option', { name: '25' }))
+    await user.click(await screen.findByRole('option', { name: '25' }))
 
     expect(screen.getByText('Page 1 of 1')).toBeInTheDocument()
     expect(desktopTable().getAllByRole('row')).toHaveLength(1 + 25)
