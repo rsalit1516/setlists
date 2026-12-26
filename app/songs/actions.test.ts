@@ -58,8 +58,9 @@ import { revalidatePath } from 'next/cache'
 import { importLyricsForSong } from '@/lib/services/lyrics-import'
 import { getBandContext } from '@/lib/band'
 import { assertOwned, NotFoundError } from '@/lib/ownership'
-import { createSong, updateSong, findLyrics, deleteSong, addSongToCatalog, toggleSongsGenreFilter } from './actions'
+import { createSong, updateSong, findLyrics, deleteSong, addSongToCatalog, saveSongsFilters } from './actions'
 import { SONGS_GENRES_COOKIE } from '@/lib/songs-genre-filter'
+import { SONGS_STATUSES_COOKIE } from '@/lib/songs-status-filter'
 
 function mockBand(overrides: { bandId?: string; isPlatformAdmin?: boolean } = {}) {
   vi.mocked(getBandContext).mockResolvedValue({
@@ -582,72 +583,53 @@ describe('deleteSong', () => {
   })
 })
 
-describe('toggleSongsGenreFilter', () => {
-  it('adds a genre id not currently in the cookie', async () => {
-    const store = mockCookieStore(undefined)
-    vi.mocked(prisma.genre.findMany).mockResolvedValue([{ id: 'g-1' }] as never)
+describe('saveSongsFilters', () => {
+  it('saves every selected status and genre', async () => {
+    const store = mockCookieStore()
+    vi.mocked(prisma.genre.findMany).mockResolvedValue([{ id: 'g-1' }, { id: 'g-2' }] as never)
 
-    await toggleSongsGenreFilter('g-1')
-
-    expect(prisma.genre.findMany).toHaveBeenCalledWith({
-      where: { id: { in: ['g-1'] }, isActive: true },
-      select: { id: true },
-    })
-    expect(store.set).toHaveBeenCalledWith(SONGS_GENRES_COOKIE, 'g-1', expect.any(Object))
-  })
-
-  it('removes a genre id already in the cookie — the toggle-off case', async () => {
-    const store = mockCookieStore('g-1,g-2')
-    vi.mocked(prisma.genre.findMany).mockResolvedValue([{ id: 'g-2' }] as never)
-
-    await toggleSongsGenreFilter('g-1')
+    await saveSongsFilters(['READY', 'WISH'], ['g-1', 'g-2'])
 
     expect(prisma.genre.findMany).toHaveBeenCalledWith({
-      where: { id: { in: ['g-2'] }, isActive: true },
+      where: { id: { in: ['g-1', 'g-2'] }, isActive: true },
       select: { id: true },
     })
-    expect(store.set).toHaveBeenCalledWith(SONGS_GENRES_COOKIE, 'g-2', expect.any(Object))
+    expect(store.set).toHaveBeenCalledWith(SONGS_STATUSES_COOKIE, 'READY,WISH', expect.any(Object))
+    expect(store.set).toHaveBeenCalledWith(SONGS_GENRES_COOKIE, 'g-1,g-2', expect.any(Object))
   })
 
-  it('deselecting the only selected genre clears the cookie and skips the db lookup — back to "All"', async () => {
-    const store = mockCookieStore('g-1')
+  it('saves "All" for both filters as empty values, without a db lookup', async () => {
+    const store = mockCookieStore()
 
-    await toggleSongsGenreFilter('g-1')
+    await saveSongsFilters([], [])
 
     expect(prisma.genre.findMany).not.toHaveBeenCalled()
+    expect(store.set).toHaveBeenCalledWith(SONGS_STATUSES_COOKIE, '', expect.any(Object))
     expect(store.set).toHaveBeenCalledWith(SONGS_GENRES_COOKIE, '', expect.any(Object))
   })
 
-  it('drops ids that are no longer real, active genres', async () => {
-    const store = mockCookieStore('g-1')
+  it('drops unknown statuses and genres that are no longer active', async () => {
+    const store = mockCookieStore()
     vi.mocked(prisma.genre.findMany).mockResolvedValue([] as never)
 
-    await toggleSongsGenreFilter('g-2')
+    await saveSongsFilters(['READY', 'bogus'], ['g-gone'])
 
+    expect(store.set).toHaveBeenCalledWith(SONGS_STATUSES_COOKIE, 'READY', expect.any(Object))
     expect(store.set).toHaveBeenCalledWith(SONGS_GENRES_COOKIE, '', expect.any(Object))
   })
 
-  it('sets standard persistence-cookie attributes', async () => {
-    const store = mockCookieStore(undefined)
-    vi.mocked(prisma.genre.findMany).mockResolvedValue([{ id: 'g-1' }] as never)
+  it('sets standard persistence-cookie attributes and revalidates the songs page', async () => {
+    const store = mockCookieStore()
 
-    await toggleSongsGenreFilter('g-1')
+    await saveSongsFilters(['READY'], [])
 
-    expect(store.set).toHaveBeenCalledWith(SONGS_GENRES_COOKIE, 'g-1', {
+    expect(store.set).toHaveBeenCalledWith(SONGS_STATUSES_COOKIE, 'READY', {
       maxAge: 60 * 60 * 24 * 365,
       path: '/',
       sameSite: 'lax',
       httpOnly: true,
       secure: false,
     })
-  })
-
-  it('revalidates the songs page so the pills reflect the new selection', async () => {
-    mockCookieStore(undefined)
-    vi.mocked(prisma.genre.findMany).mockResolvedValue([{ id: 'g-1' }] as never)
-
-    await toggleSongsGenreFilter('g-1')
-
     expect(revalidatePath).toHaveBeenCalledWith('/songs')
   })
 })
