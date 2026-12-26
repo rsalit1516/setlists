@@ -10,12 +10,15 @@ const VIEWS: { value: GigsView; label: string }[] = [
   { value: 'quarter', label: '3-month strip' },
 ]
 
+// prefetch={false} is required: these links set a cookie, and Next.js would otherwise request every one
+// of them as soon as it is visible, changing the saved view without a click (#186).
 export function ViewToggle({ current }: { current: GigsView }) {
   return (
     <nav aria-label="Gigs view" className="mb-6 flex flex-wrap gap-2">
       {VIEWS.map((v) => (
         <Link
           key={v.value}
+          prefetch={false}
           href={`/api/preferences?cookie=${GIGS_VIEW_COOKIE}&value=${v.value}&redirect=${encodeURIComponent(`/gigs?view=${v.value}`)}`}
           aria-current={current === v.value ? 'page' : undefined}
           className={cn(
