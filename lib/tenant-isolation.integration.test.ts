@@ -77,6 +77,7 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
   let setlistActions: typeof import('@/app/setlists/actions')
   let venueActions: typeof import('@/app/venues/actions')
   let musicianActions: typeof import('@/app/musicians/actions')
+  let recordingActions: typeof import('@/app/recordings/actions')
   let ownership: typeof import('@/lib/ownership')
 
   async function seedBand(bandId: string, tag: 'ours' | 'theirs', withPlay: boolean) {
@@ -176,6 +177,7 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
     setlistActions = await import('@/app/setlists/actions')
     venueActions = await import('@/app/venues/actions')
     musicianActions = await import('@/app/musicians/actions')
+    recordingActions = await import('@/app/recordings/actions')
     ownership = await import('@/lib/ownership')
 
     await cleanup()
@@ -604,6 +606,58 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
     it('copySetlistToGig will not read the other band\'s setlist', async () => {
       const result = await gigActions.copySetlistToGig(`${P}gig-ours`, `${P}setlist-theirs`)
       expect(result).toEqual({ error: 'Source setlist not found.' })
+    })
+
+    describe('recordings', () => {
+      const recordingForm = (fields: Record<string, string>, songs: [songId: string, segmentId: string][] = []) => {
+        const fd = form({ url: 'https://youtu.be/iso-new', title: 'Iso Recording', kind: 'SHOW', coverage: 'FULL', ...fields })
+        for (const [songId, segmentId] of songs) {
+          fd.append('songIds', songId)
+          fd.append('segmentIds', segmentId)
+        }
+        return fd
+      }
+      const { createRecording, updateRecording, deleteRecording } = {
+        createRecording: (fd: FormData) => recordingActions.createRecording(null, fd),
+        updateRecording: (fd: FormData) => recordingActions.updateRecording(null, fd),
+        deleteRecording: (id: string) => recordingActions.deleteRecording(id),
+      }
+
+      it("cannot change, remove or borrow from the other band's", async () => {
+        await expect(deleteRecording(REC.theirs)).rejects.toBeInstanceOf(ownership.NotFoundError)
+        expect(await updateRecording(recordingForm({ id: REC.theirs }))).toEqual({ error: 'Recording not found.' })
+        expect(await createRecording(recordingForm({ gigId: `${P}gig-theirs` }))).toEqual({ error: 'Gig not found.' })
+        expect(await createRecording(recordingForm({}, [[BS.theirsShared, '']]))).toEqual({ error: 'Song not found.' })
+        expect(await prisma.recording.count({ where: { title: 'Iso Recording' } })).toBe(0)
+        expect(await services.recordings.getRecording(OTHER_BAND, REC.theirs)).toMatchObject({ title: 'Recording theirs' })
+      })
+
+      it('can be added, edited without losing start times, removed, and added again', async () => {
+        const find = () => prisma.recording.findFirst({ where: { title: 'Iso Recording', isActive: true }, include: { segments: { orderBy: { order: 'asc' } } } })
+        try {
+          await expect(createRecording(recordingForm({}, [[BS.oursOwn, ''], [BS.oursShared, '']]))).rejects.toThrow('REDIRECT:/recordings')
+          const added = await find()
+          expect(added).toMatchObject({ bandId: ourBand, externalId: 'iso-new', showOnPublicSite: false })
+          expect(await createRecording(recordingForm({}))).toEqual({ error: 'That file is already in your recordings.' })
+
+          const [own, shared] = added!.segments
+          await prisma.recordingSegment.update({ where: { id: shared.id }, data: { startSeconds: 77 } })
+          const theirSegment = await prisma.recordingSegment.findFirst({ where: { recordingId: REC.theirs } })
+          await expect(
+            updateRecording(recordingForm({ id: added!.id }, [[BS.oursShared, shared.id], [BS.oursOwn, theirSegment!.id]]))
+          ).rejects.toThrow('REDIRECT:/recordings')
+          const edited = await find()
+          expect(edited!.segments.map((s) => [s.bandSongId, s.startSeconds])).toEqual([[BS.oursShared, 77], [BS.oursOwn, null]])
+          expect(edited!.segments.map((s) => s.id)).not.toContain(own.id)
+          expect(await prisma.recordingSegment.count({ where: { recordingId: REC.theirs } })).toBe(2)
+
+          await deleteRecording(added!.id)
+          expect(await services.recordings.getRecording(ourBand, added!.id)).toBeNull()
+          await expect(createRecording(recordingForm({}))).rejects.toThrow('REDIRECT:/recordings')
+        } finally {
+          await prisma.recording.deleteMany({ where: { title: 'Iso Recording' } })
+        }
+      })
     })
 
     it('rows we create are stamped with our band', async () => {

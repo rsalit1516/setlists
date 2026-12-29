@@ -33,6 +33,7 @@ function navLinkClassName(active: boolean, inactiveClassName: string): string {
 const navItems: NavEntry[] = [
   { href: '/gigs', label: 'Gigs' },
   { href: '/songs', label: 'Songs' },
+  { href: '/recordings', label: 'Recordings' },
   { href: '/finance', label: 'Finance' },
   { href: '/stats', label: 'Stats' },
   {

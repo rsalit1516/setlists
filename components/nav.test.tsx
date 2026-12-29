@@ -19,9 +19,9 @@ describe('Nav', () => {
 
     const items = Array.from(navEl.querySelectorAll('a, button')).map((el) => el.textContent)
 
-    expect(items).toHaveLength(5)
-    expect(items.slice(0, 4)).toEqual(['Gigs', 'Songs', 'Finance', 'Stats'])
-    expect(items[4]).toContain('Directory')
+    expect(items).toHaveLength(6)
+    expect(items.slice(0, 5)).toEqual(['Gigs', 'Songs', 'Recordings', 'Finance', 'Stats'])
+    expect(items[5]).toContain('Directory')
   })
 
   it('opens the Directory dropdown on click and shows Venues, Musicians, and Genres', async () => {
