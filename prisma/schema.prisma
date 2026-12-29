@@ -31,6 +31,24 @@ enum MemberRole {
   VIEWER
 }
 
+enum RecordingSource {
+  GOOGLE_DRIVE
+  YOUTUBE
+  OTHER
+}
+
+enum RecordingKind {
+  REHEARSAL
+  SHOW
+  STUDIO
+}
+
+enum RecordingCoverage {
+  FULL
+  SET
+  SONGS
+}
+
 model Band {
   id        String   @id @default(uuid(7)) @db.Uuid
   name      String
@@ -50,6 +68,7 @@ model Band {
   gigs       Gig[]
   bandSongs  BandSong[]
   ownedSongs Song[]     @relation("SongOwner")
+  recordings Recording[]
 }
 
 model User {
@@ -128,7 +147,8 @@ model BandSong {
   band   Band   @relation(fields: [bandId], references: [id])
   song   Song   @relation(fields: [songId], references: [id])
 
-  setlistItems SetlistItem[]
+  setlistItems      SetlistItem[]
+  recordingSegments RecordingSegment[]
 
   @@unique([bandId, songId])
   @@index([songId])
@@ -243,6 +263,7 @@ model Gig {
   setlistCreator Musician?     @relation("GigSetlistCreator", fields: [setlistCreatorId], references: [id])
   expenses       Expense[]
   musicians      GigMusician[]
+  recordings     Recording[]
 
   @@index([bandId, date])
 }
@@ -271,4 +292,51 @@ model GigMusician {
   musician Musician @relation(fields: [musicianId], references: [id])
 
   @@unique([gigId, musicianId])
+}
+
+// A link to one audio file or video. The file itself stays in Google Drive or YouTube.
+model Recording {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  title      String
+  url        String
+  source     RecordingSource
+  // Drive file id or YouTube video id, so the same file can't be added twice. null for OTHER.
+  externalId String?
+  kind       RecordingKind
+  coverage   RecordingCoverage
+  // Only when coverage is SET.
+  setNumber  Int?
+  recordedOn DateTime?         @db.Date
+  notes      String?
+  // Publishes the whole file. Songs inside a longer recording can't be published on their own.
+  showOnPublicSite Boolean  @default(false)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  bandId   String             @db.Uuid
+  // null for anything not recorded at a gig.
+  gigId    String?
+  band     Band               @relation(fields: [bandId], references: [id])
+  gig      Gig?               @relation(fields: [gigId], references: [id])
+  segments RecordingSegment[]
+
+  @@unique([bandId, source, externalId])
+  @@index([bandId, recordedOn])
+  @@index([gigId])
+}
+
+// One song within a recording. A single-song file has one; a medley, set or whole show has several.
+model RecordingSegment {
+  id           String @id @default(uuid(7)) @db.Uuid
+  order        Int
+  startSeconds Int?
+
+  recordingId String    @db.Uuid
+  bandSongId  String    @db.Uuid
+  recording   Recording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  bandSong    BandSong  @relation(fields: [bandSongId], references: [id])
+
+  @@index([recordingId])
+  @@index([bandSongId])
 }

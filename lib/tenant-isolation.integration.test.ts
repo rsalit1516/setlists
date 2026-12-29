@@ -53,6 +53,11 @@ const BS = {
   theirsShared: '01900000-0000-7000-8000-0000000e2002',
 }
 
+const REC = {
+  ours: '01900000-0000-7000-8000-0000000e3001',
+  theirs: '01900000-0000-7000-8000-0000000e3002',
+}
+
 describe.skipIf(!url)('tenant isolation (real database)', () => {
   let prisma: typeof import('@/lib/db').default
   let ourBand: string
@@ -65,6 +70,7 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
     stats: typeof import('@/lib/services/stats')
     songs: typeof import('@/lib/services/songs')
     publicGigs: typeof import('@/lib/services/public-gigs')
+    recordings: typeof import('@/lib/services/recordings')
   }
   let songActions: typeof import('@/app/songs/actions')
   let gigActions: typeof import('@/app/gigs/actions')
@@ -117,9 +123,26 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
         setlistId: `${P}setlist-${tag}`,
       },
     })
+    // Both bands link the same file: the unique key is per band.
+    await prisma.recording.create({
+      data: {
+        id: REC[tag],
+        title: `Recording ${tag}`,
+        url: 'https://www.youtube.com/watch?v=iso-video',
+        source: 'YOUTUBE',
+        externalId: `${P}video`,
+        kind: 'SHOW',
+        coverage: 'FULL',
+        recordedOn: GIG_DATE,
+        bandId,
+        gigId: `${P}gig-${tag}`,
+        segments: { create: [{ order: 0, bandSongId: own }, { order: 1, startSeconds: 240, bandSongId: shared }] },
+      },
+    })
   }
 
   async function cleanup() {
+    await prisma.recording.deleteMany({ where: { id: { in: Object.values(REC) } } })
     await prisma.setlistItem.deleteMany({
       where: { OR: [{ id: { startsWith: P } }, { setlistId: { startsWith: P } }] },
     })
@@ -146,6 +169,7 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
       stats: await import('@/lib/services/stats'),
       songs: await import('@/lib/services/songs'),
       publicGigs: await import('@/lib/services/public-gigs'),
+      recordings: await import('@/lib/services/recordings'),
     }
     songActions = await import('@/app/songs/actions')
     gigActions = await import('@/app/gigs/actions')
@@ -210,6 +234,25 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
       expect(await services.musicians.getMusician(ourBand, `${P}musician-theirs`)).toBeNull()
       expect((await services.setlists.getSetlists(ourBand)).map((s) => s.id)).not.toContain(`${P}setlist-theirs`)
       expect(await services.setlists.getSetlist(ourBand, `${P}setlist-theirs`)).toBeNull()
+    })
+
+    it('recordings, including by gig, by song and by id', async () => {
+      const { getRecordings, getRecording, getRecordingsForGig, getRecordingsForSong } = services.recordings
+      const ids = (await getRecordings(ourBand)).map((r) => r.id)
+      expect(ids).toContain(REC.ours)
+      expect(ids).not.toContain(REC.theirs)
+      expect(await getRecording(ourBand, REC.theirs)).toBeNull()
+      expect(await getRecordingsForGig(ourBand, `${P}gig-theirs`)).toEqual([])
+      expect((await getRecordingsForGig(ourBand, `${P}gig-ours`)).map((r) => r.id)).toEqual([REC.ours])
+      expect(await getRecordingsForSong(ourBand, BS.theirsShared)).toEqual([])
+
+      const [recording] = await getRecordingsForSong(ourBand, BS.oursShared)
+      expect(recording.id).toBe(REC.ours)
+      expect(recording.showOnPublicSite).toBe(false)
+      expect(recording.segments.map((s) => [s.songId, s.title, s.startSeconds])).toEqual([
+        [BS.oursOwn, 'Ours Only Song', null],
+        [BS.oursShared, 'Shared Master Song', 240],
+      ])
     })
 
     it('finance and stats', async () => {
@@ -486,6 +529,8 @@ describe.skipIf(!url)('tenant isolation (real database)', () => {
       expect(await ownership.isOwned('expense', ourBand, `${P}expense-theirs`)).toBe(false)
       expect(await ownership.isOwned('gigMusician', ourBand, `${P}gm-theirs`)).toBe(false)
       expect(await ownership.isOwned('setlistItem', ourBand, `${P}item-theirs`)).toBe(false)
+      expect(await ownership.isOwned('recording', ourBand, REC.ours)).toBe(true)
+      expect(await ownership.isOwned('recording', ourBand, REC.theirs)).toBe(false)
       expect(await ownership.areOwned('musician', ourBand, [`${P}musician-ours`, `${P}musician-theirs`])).toBe(false)
     })
   })

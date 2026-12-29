@@ -318,8 +318,52 @@ async function main() {
     create: { id: 'seed-gigmusician-other-1', gigId: otherPastGig.id, musicianId: otherMusician.id },
   })
 
+  // One recording per case: a whole show with start times, a set, a rehearsal medley, a studio track that
+  // is marked for the website, and an unsorted rehearsal. The links are fake, so none of them play.
+  const recordedOn = new Date('2026-06-15')
+  const recordings: {
+    id: string
+    title: string
+    source: 'GOOGLE_DRIVE' | 'YOUTUBE'
+    kind: 'REHEARSAL' | 'SHOW' | 'STUDIO'
+    coverage: 'FULL' | 'SET' | 'SONGS'
+    setNumber?: number
+    gigId?: string
+    notes?: string
+    showOnPublicSite?: boolean
+    forBandId?: string
+    songs: [songId: string, startSeconds: number | null][]
+  }[] = [
+    { id: '01900000-0000-7000-8000-0000000000d1', title: 'Test Tavern, whole show', source: 'YOUTUBE', kind: 'SHOW', coverage: 'FULL', gigId: gig.id, songs: [['seed-song-01', 0], ['seed-song-03', 260], ['seed-song-02', 565]] },
+    { id: '01900000-0000-7000-8000-0000000000d2', title: 'Test Tavern, second set', source: 'GOOGLE_DRIVE', kind: 'SHOW', coverage: 'SET', setNumber: 2, gigId: gig.id, songs: [] },
+    { id: '01900000-0000-7000-8000-0000000000d3', title: 'Midnight Train-Slow Burn 6-15-2026', source: 'GOOGLE_DRIVE', kind: 'REHEARSAL', coverage: 'SONGS', songs: [['seed-song-01', null], ['seed-song-02', null]] },
+    { id: '01900000-0000-7000-8000-0000000000d4', title: 'Midnight Train Test (studio)', source: 'GOOGLE_DRIVE', kind: 'STUDIO', coverage: 'SONGS', showOnPublicSite: true, songs: [['seed-song-01', null]] },
+    { id: '01900000-0000-7000-8000-0000000000d5', title: '6-15-2026 Raw Mix', source: 'GOOGLE_DRIVE', kind: 'REHEARSAL', coverage: 'FULL', notes: 'Songs not marked yet', songs: [] },
+    { id: '01900000-0000-7000-8000-0000000000d6', title: 'Test Pilots only rehearsal', source: 'GOOGLE_DRIVE', kind: 'REHEARSAL', coverage: 'SONGS', forBandId: otherBandId, songs: [['seed-song-01', null]] },
+  ]
+  for (const { songs: segmentSongs, forBandId = bandId, ...fields } of recordings) {
+    const externalId = `seed-${fields.id.slice(-2)}`
+    const recording = {
+      ...fields,
+      externalId,
+      url: fields.source === 'YOUTUBE' ? `https://www.youtube.com/watch?v=${externalId}` : `https://drive.google.com/file/d/${externalId}/view`,
+      recordedOn,
+      bandId: forBandId,
+    }
+    const segments = segmentSongs.map(([songId, startSeconds], order) => ({
+      order,
+      startSeconds,
+      bandSongId: bandSongIdFor(forBandId, songId),
+    }))
+    await prisma.recording.upsert({
+      where: { id: recording.id },
+      update: { ...recording, segments: { deleteMany: {}, create: segments } },
+      create: { ...recording, segments: { create: segments } },
+    })
+  }
+
   console.log(
-    `Seeded ${songs.length + 1} songs, ${bands.length} bands, ${users.length} users, ${musicians.length + 1} musicians, 6 gigs on ${new URL(connectionString!).host}.`
+    `Seeded ${songs.length + 1} songs, ${bands.length} bands, ${users.length} users, ${musicians.length + 1} musicians, 6 gigs, ${recordings.length} recordings on ${new URL(connectionString!).host}.`
   )
 }
 
