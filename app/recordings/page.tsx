@@ -4,11 +4,9 @@ import { getRecordings } from '@/lib/services/recordings'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
 import { DeleteConfirmButton } from '@/components/ui/delete-confirm-button'
-import { RECORDING_KIND_LABELS } from '@/lib/types'
+import { RECORDING_KIND_LABELS, RECORDING_OPEN_LABELS } from '@/lib/types'
 import type { Recording } from '@/lib/types'
 import { deleteRecording } from './actions'
-
-const OPEN_LABELS = { GOOGLE_DRIVE: 'Open in Drive', YOUTUBE: 'Open in YouTube', OTHER: 'Open link' }
 
 function describe(r: Recording): string {
   // recordedOn is a calendar date stored as UTC midnight; any other zone could show the day before.
@@ -50,7 +48,7 @@ export default async function RecordingsPage() {
                   rel="noopener noreferrer"
                   className={buttonVariants({ variant: 'outline', className: 'h-11 px-3' })}
                 >
-                  {OPEN_LABELS[r.source]}
+                  {RECORDING_OPEN_LABELS[r.source]}
                 </a>
                 <Link href={`/recordings/${r.id}/edit`} className={buttonVariants({ variant: 'ghost', className: 'h-11 px-3' })}>
                   Edit

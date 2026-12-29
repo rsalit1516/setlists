@@ -313,6 +313,12 @@ export type RecordingSource = 'GOOGLE_DRIVE' | 'YOUTUBE' | 'OTHER'
 export type RecordingKind = 'REHEARSAL' | 'SHOW' | 'STUDIO'
 export type RecordingCoverage = 'FULL' | 'SET' | 'SONGS'
 
+export const RECORDING_OPEN_LABELS: Record<RecordingSource, string> = {
+  GOOGLE_DRIVE: 'Open in Drive',
+  YOUTUBE: 'Open in YouTube',
+  OTHER: 'Open link',
+}
+
 export const RECORDING_KIND_LABELS: Record<RecordingKind, string> = {
   REHEARSAL: 'Rehearsal',
   SHOW: 'Show',

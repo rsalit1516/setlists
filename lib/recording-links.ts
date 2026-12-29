@@ -1,4 +1,4 @@
-import type { RecordingSource } from '@/lib/types'
+import type { Recording, RecordingSource } from '@/lib/types'
 
 export type RecordingLink = { url: string; source: RecordingSource; externalId: string | null }
 
@@ -38,4 +38,10 @@ export function parseRecordingLink(input: string): RecordingLink | { error: stri
     return { url: url.href, source: 'YOUTUBE', externalId: id }
   }
   return { url: url.href, source: 'OTHER', externalId: null }
+}
+
+// Only YouTube plays inside the app. Drive's own embed (/preview) shows its player but the audio never
+// starts there, though the same file plays on drive.google.com (checked in Chrome, Dec 2026, #198).
+export function getEmbedUrl({ source, externalId }: Pick<Recording, 'source' | 'externalId'>): string | null {
+  return source === 'YOUTUBE' && externalId ? `https://www.youtube-nocookie.com/embed/${externalId}?autoplay=1` : null
 }

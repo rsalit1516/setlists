@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseRecordingLink } from './recording-links'
+import { getEmbedUrl, parseRecordingLink } from './recording-links'
 
 describe('parseRecordingLink', () => {
   it.each([
@@ -30,5 +30,13 @@ describe('parseRecordingLink', () => {
 
   it('does not take a lookalike host for Drive or YouTube', () => {
     expect(parseRecordingLink('https://youtube.com.example.com/watch?v=abc')).toMatchObject({ source: 'OTHER' })
+  })
+})
+
+describe('getEmbedUrl', () => {
+  it('gives YouTube videos a player address, and nothing else', () => {
+    expect(getEmbedUrl({ source: 'YOUTUBE', externalId: 'abc' })).toBe('https://www.youtube-nocookie.com/embed/abc?autoplay=1')
+    expect(getEmbedUrl({ source: 'GOOGLE_DRIVE', externalId: 'abc' })).toBeNull()
+    expect(getEmbedUrl({ source: 'OTHER', externalId: null })).toBeNull()
   })
 })
