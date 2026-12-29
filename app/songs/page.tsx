@@ -102,7 +102,7 @@ export default async function SongsPage({
                     return (
                       <tr key={song.id} className="hover:bg-muted/30">
                         <td className="px-4 py-3 font-medium">
-                          <Link href={`/songs/${song.id}/edit`} className="hover:underline">
+                          <Link href={`/songs/${song.id}`} className="hover:underline">
                             {song.title}
                           </Link>
                         </td>
@@ -147,8 +147,10 @@ export default async function SongsPage({
                 return (
                   <li key={song.id} className="rounded-lg border p-4">
                     <div className="mb-1 flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-medium">{song.title}</p>
+                      <div className="min-w-0">
+                        <Link href={`/songs/${song.id}`} className="flex min-h-11 items-center font-medium hover:underline">
+                          {song.title}
+                        </Link>
                         {song.artist && (
                           <p className="text-sm text-muted-foreground">{song.artist}</p>
                         )}

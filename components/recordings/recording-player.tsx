@@ -10,11 +10,13 @@ import type { Recording } from '@/lib/types'
 // page can't tell when YouTube refuses to embed a video, so the open link is always there.
 export function RecordingPlayer({
   recording,
+  startSeconds,
 }: {
   recording: Pick<Recording, 'title' | 'url' | 'source' | 'externalId'>
+  startSeconds?: number
 }) {
   const [open, setOpen] = useState(false)
-  const embedUrl = getEmbedUrl(recording)
+  const embedUrl = getEmbedUrl(recording, startSeconds)
 
   return (
     <div>

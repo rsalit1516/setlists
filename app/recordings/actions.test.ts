@@ -85,6 +85,7 @@ describe('createRecording', () => {
     await expect(createRecording(null, form({ returnToGig: '1' }))).rejects.toThrow('REDIRECT:/gigs/gig-1')
     await expect(createRecording(null, form({ returnToGig: '1', gigId: '' }))).rejects.toThrow('REDIRECT:/recordings')
     expect(revalidatePath).toHaveBeenCalledWith('/gigs/[id]', 'page')
+    expect(revalidatePath).toHaveBeenCalledWith('/songs/[id]', 'page')
   })
 
   it('publishes only when the box is checked', async () => {

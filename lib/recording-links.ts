@@ -42,6 +42,8 @@ export function parseRecordingLink(input: string): RecordingLink | { error: stri
 
 // Only YouTube plays inside the app. Drive's own embed (/preview) shows its player but the audio never
 // starts there, though the same file plays on drive.google.com (checked in Chrome, Dec 2026, #198).
-export function getEmbedUrl({ source, externalId }: Pick<Recording, 'source' | 'externalId'>): string | null {
-  return source === 'YOUTUBE' && externalId ? `https://www.youtube-nocookie.com/embed/${externalId}?autoplay=1` : null
+export function getEmbedUrl({ source, externalId }: Pick<Recording, 'source' | 'externalId'>, startSeconds = 0): string | null {
+  if (source !== 'YOUTUBE' || !externalId) return null
+  const start = startSeconds > 0 ? `&start=${startSeconds}` : ''
+  return `https://www.youtube-nocookie.com/embed/${externalId}?autoplay=1${start}`
 }

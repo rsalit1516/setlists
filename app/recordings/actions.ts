@@ -56,10 +56,11 @@ function parseRecordingForm(formData: FormData) {
   }
 }
 
-// A recording also shows on its gig's page, and an edit can move it between gigs.
+// A recording also shows on the pages of its gig and songs, and an edit can move it between them.
 function revalidateRecordings() {
   revalidatePath('/recordings')
   revalidatePath('/gigs/[id]', 'page')
+  revalidatePath('/songs/[id]', 'page')
 }
 
 async function findUnowned(bandId: string, gigId: string | null, songIds: string[]): Promise<RecordingActionState> {
