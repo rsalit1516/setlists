@@ -234,6 +234,7 @@ export async function updateSong(
   }
 
   revalidatePath('/songs')
+  revalidatePath(`/songs/${id}`)
   redirect('/songs')
 }
 

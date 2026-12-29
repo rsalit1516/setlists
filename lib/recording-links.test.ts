@@ -39,4 +39,8 @@ describe('getEmbedUrl', () => {
     expect(getEmbedUrl({ source: 'GOOGLE_DRIVE', externalId: 'abc' })).toBeNull()
     expect(getEmbedUrl({ source: 'OTHER', externalId: null })).toBeNull()
   })
+
+  it('can start partway through', () => {
+    expect(getEmbedUrl({ source: 'YOUTUBE', externalId: 'abc' }, 95)).toBe('https://www.youtube-nocookie.com/embed/abc?autoplay=1&start=95')
+  })
 })

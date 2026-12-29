@@ -442,6 +442,7 @@ describe('updateSong', () => {
       where: { id: 'song-1' },
       data: expect.objectContaining({ title: 'Renamed', lyrics: html }),
     })
+    expect(revalidatePath).toHaveBeenCalledWith('/songs/bs-1')
   })
 
   it('returns a validation error and never touches the database when title is blank', async () => {

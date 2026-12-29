@@ -4,15 +4,13 @@ import { getRecordings } from '@/lib/services/recordings'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
 import { DeleteConfirmButton } from '@/components/ui/delete-confirm-button'
+import { describeCoverage, formatRecordedOn } from '@/lib/recording-format'
 import { RECORDING_KIND_LABELS, RECORDING_OPEN_LABELS } from '@/lib/types'
 import type { Recording } from '@/lib/types'
 import { deleteRecording } from './actions'
 
 function describe(r: Recording): string {
-  // recordedOn is a calendar date stored as UTC midnight; any other zone could show the day before.
-  const date = r.recordedOn?.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' })
-  const covers = r.coverage === 'SET' ? `Set ${r.setNumber}` : r.coverage === 'FULL' ? `Full ${r.kind === 'SHOW' ? 'show' : 'session'}` : null
-  return [date ?? 'No date', RECORDING_KIND_LABELS[r.kind], r.gig?.venue.name, covers].filter(Boolean).join(' · ')
+  return [formatRecordedOn(r), RECORDING_KIND_LABELS[r.kind], r.gig?.venue.name, describeCoverage(r)].filter(Boolean).join(' · ')
 }
 
 export default async function RecordingsPage() {
