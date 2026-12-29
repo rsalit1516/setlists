@@ -19,6 +19,7 @@ vi.mock('@/lib/ownership', async () => ({
   assertOwned: vi.fn(),
 }))
 
+import { revalidatePath } from 'next/cache'
 import prisma from '@/lib/db'
 import { DEFAULT_BAND_ID } from '@/lib/band'
 import { areOwned, assertOwned, isOwned, NotFoundError } from '@/lib/ownership'
@@ -78,6 +79,12 @@ describe('createRecording', () => {
         ],
       },
     })
+  })
+
+  it('goes back to the gig when it was added from there, unless the gig was cleared', async () => {
+    await expect(createRecording(null, form({ returnToGig: '1' }))).rejects.toThrow('REDIRECT:/gigs/gig-1')
+    await expect(createRecording(null, form({ returnToGig: '1', gigId: '' }))).rejects.toThrow('REDIRECT:/recordings')
+    expect(revalidatePath).toHaveBeenCalledWith('/gigs/[id]', 'page')
   })
 
   it('publishes only when the box is checked', async () => {

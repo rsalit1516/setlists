@@ -56,6 +56,12 @@ function parseRecordingForm(formData: FormData) {
   }
 }
 
+// A recording also shows on its gig's page, and an edit can move it between gigs.
+function revalidateRecordings() {
+  revalidatePath('/recordings')
+  revalidatePath('/gigs/[id]', 'page')
+}
+
 async function findUnowned(bandId: string, gigId: string | null, songIds: string[]): Promise<RecordingActionState> {
   if (gigId && !(await isOwned('gig', bandId, gigId))) return { error: 'Gig not found.' }
   if (!(await areOwned('bandSong', bandId, songIds))) return { error: 'Song not found.' }
@@ -88,8 +94,8 @@ export async function createRecording(_state: RecordingActionState, formData: Fo
     return toFailure(e, 'Failed to add recording.')
   }
 
-  revalidatePath('/recordings')
-  redirect('/recordings')
+  revalidateRecordings()
+  redirect(formData.get('returnToGig') && data.gigId ? `/gigs/${data.gigId}` : '/recordings')
 }
 
 export async function updateRecording(_state: RecordingActionState, formData: FormData): Promise<RecordingActionState> {
@@ -127,7 +133,7 @@ export async function updateRecording(_state: RecordingActionState, formData: Fo
     return toFailure(e, 'Failed to update recording.')
   }
 
-  revalidatePath('/recordings')
+  revalidateRecordings()
   redirect('/recordings')
 }
 
@@ -137,5 +143,5 @@ export async function deleteRecording(id: string): Promise<void> {
   const { bandId } = await getBandContext()
   await assertOwned('recording', bandId, id)
   await prisma.recording.update({ where: { id }, data: { isActive: false, externalId: null } })
-  revalidatePath('/recordings')
+  revalidateRecordings()
 }

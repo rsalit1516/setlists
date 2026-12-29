@@ -56,15 +56,18 @@ export function RecordingForm({
   gigs,
   songs,
   recording,
+  fromGig,
   action,
 }: {
   gigs: GigOption[]
   songs: { id: string; title: string }[]
   recording?: Recording
+  // Set when adding from a gig's page: fills in the gig and date, and returns there afterwards.
+  fromGig?: { id: string; date: Date }
   action: (state: RecordingActionState, formData: FormData) => Promise<RecordingActionState>
 }) {
   const [state, formAction, pending] = useActionState(action, null)
-  const [kind, setKind] = useState<RecordingKind>(recording?.kind ?? 'REHEARSAL')
+  const [kind, setKind] = useState<RecordingKind>(recording?.kind ?? (fromGig ? 'SHOW' : 'REHEARSAL'))
   const [coverage, setCoverage] = useState<RecordingCoverage>(recording?.coverage ?? 'SONGS')
 
   // A deleted gig drops out of `gigs` but must stay selected, or saving would silently unlink it.
@@ -81,6 +84,7 @@ export function RecordingForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       {recording && <input type="hidden" name="id" value={recording.id} />}
+      {fromGig && <input type="hidden" name="returnToGig" value="1" />}
 
       <div>
         <label htmlFor="url" className="mb-1 block text-sm font-medium">Google Drive or YouTube link</label>
@@ -94,7 +98,7 @@ export function RecordingForm({
 
       <div>
         <label htmlFor="recordedOn" className="mb-1 block text-sm font-medium">Date recorded</label>
-        <Input id="recordedOn" type="date" name="recordedOn" className="h-11" defaultValue={toDateInputValue(recording?.recordedOn)} />
+        <Input id="recordedOn" type="date" name="recordedOn" className="h-11" defaultValue={toDateInputValue(recording ? recording.recordedOn : fromGig?.date)} />
       </div>
 
       <RadioGroup legend="Kind" name="kind" options={RECORDING_KIND_LABELS} value={kind} onChange={setKind} />
@@ -102,7 +106,7 @@ export function RecordingForm({
       {kind === 'SHOW' && (
         <div>
           <span className="mb-1 block text-sm font-medium">Gig</span>
-          <Select name="gigId" defaultValue={recording?.gigId ?? null}>
+          <Select name="gigId" defaultValue={recording?.gigId ?? fromGig?.id ?? null}>
             <SelectTrigger aria-label="Gig" className="min-h-11 w-full">
               <SelectValue>
                 {(value: string | null) => {
@@ -170,7 +174,7 @@ export function RecordingForm({
         <Button type="submit" disabled={pending} className="h-11 px-4">
           {pending ? 'Saving…' : recording ? 'Save Changes' : 'Add Recording'}
         </Button>
-        <Link href="/recordings" className={buttonVariants({ variant: 'ghost', className: 'h-11 px-4' })}>
+        <Link href={fromGig ? `/gigs/${fromGig.id}` : '/recordings'} className={buttonVariants({ variant: 'ghost', className: 'h-11 px-4' })}>
           Cancel
         </Link>
       </div>

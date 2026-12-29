@@ -51,6 +51,16 @@ describe('RecordingForm', () => {
     expect(screen.getByLabelText('Set number')).toHaveValue(1)
   })
 
+  it("fills in the gig and its date when added from a gig's page", async () => {
+    const user = userEvent.setup()
+    render(<RecordingForm gigs={gigs} songs={songs} fromGig={gigs[0]} action={action} />)
+    await user.type(screen.getByLabelText(/link/), 'https://youtu.be/abc')
+    await user.type(screen.getByLabelText('Title'), 'Set one')
+    await user.click(screen.getByRole('button', { name: 'Add Recording' }))
+    expect(Object.fromEntries(submitted())).toMatchObject({ kind: 'SHOW', gigId: 'gig-1', recordedOn: '2026-11-07', returnToGig: '1' })
+    expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/gigs/gig-1')
+  })
+
   it('is off the website by default', () => {
     render(<RecordingForm gigs={gigs} songs={songs} action={action} />)
     expect(screen.getByRole('checkbox', { name: /website/ })).not.toBeChecked()

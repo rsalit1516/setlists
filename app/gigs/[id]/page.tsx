@@ -9,6 +9,7 @@ import {
   deriveMusicianPayoutStatus,
 } from '@/lib/services/gigs'
 import { getMusicians } from '@/lib/services/musicians'
+import { getRecordingsForGig } from '@/lib/services/recordings'
 import { getSetlists } from '@/lib/services/setlists'
 import {
   addExpense,
@@ -21,6 +22,7 @@ import {
 } from '@/app/gigs/actions'
 import { CopySetlistDialog } from '@/components/gigs/copy-setlist-dialog'
 import { EditFinancialsForm } from '@/components/gigs/edit-financials-form'
+import { GigRecordings } from '@/components/gigs/gig-recordings'
 import { MusicianCheckboxList } from '@/components/gigs/musician-checkbox-list'
 import { PrintMenuItem } from '@/components/gigs/print-button'
 import { buttonVariants, Button } from '@/components/ui/button'
@@ -112,10 +114,11 @@ export default async function GigPage({
 }) {
   const { id } = await params
   const { bandId } = await getBandContext()
-  const [gig, roster, setlists] = await Promise.all([
+  const [gig, roster, setlists, recordings] = await Promise.all([
     getGig(bandId, id),
     getMusicians(bandId),
     getSetlists(bandId),
+    getRecordingsForGig(bandId, id),
   ])
   if (!gig) notFound()
 
@@ -130,6 +133,8 @@ export default async function GigPage({
   const perMusician = gig.musicians.length > 0 ? net / gig.musicians.length : null
   const payoutStatus = deriveMusicianPayoutStatus(gig.musicians)
   const today = toDateInputValue(new Date())
+  // An upcoming or cancelled gig has nothing to record yet, so don't ask for recordings there.
+  const canHaveRecordings = !gig.cancelledAt && toDateInputValue(gig.date) <= today
 
   const { soundcheck, main, encore, numCols } = groupItems(gig.setlist.items)
   const columns = Array.from({ length: numCols }, (_, i) => i + 1)
@@ -296,6 +301,8 @@ export default async function GigPage({
           </>
         )}
       </div>
+
+      {(recordings.length > 0 || canHaveRecordings) && <GigRecordings gigId={gig.id} recordings={recordings} />}
 
       {/* ── Screen: financials ── */}
       <details
