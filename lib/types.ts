@@ -313,6 +313,12 @@ export type RecordingSource = 'GOOGLE_DRIVE' | 'YOUTUBE' | 'OTHER'
 export type RecordingKind = 'REHEARSAL' | 'SHOW' | 'STUDIO'
 export type RecordingCoverage = 'FULL' | 'SET' | 'SONGS'
 
+export const RECORDING_KIND_LABELS: Record<RecordingKind, string> = {
+  REHEARSAL: 'Rehearsal',
+  SHOW: 'Show',
+  STUDIO: 'Studio',
+}
+
 // songId is the BandSong id, like every song id the UI sees.
 export type RecordingSegment = {
   id: string
