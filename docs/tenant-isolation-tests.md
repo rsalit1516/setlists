@@ -6,7 +6,7 @@ services and server actions against a real Postgres with two bands in it.
 
 It covers:
 
-- every band-scoped read (gigs, venues, musicians, setlists, finance, the gig-based stats), including
+- every band-scoped read (gigs, venues, musicians, setlists, recordings, finance, the gig-based stats), including
   lookups by id for a row that belongs to the other band
 - the ownership helpers in `lib/ownership.ts`
 - mutations given the other band's ids: they must throw `NotFoundError` or return "not found", and the

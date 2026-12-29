@@ -11,6 +11,7 @@ vi.mock('@/lib/db', () => ({
     expense: { count: vi.fn() },
     gigMusician: { count: vi.fn() },
     setlistItem: { count: vi.fn() },
+    recording: { count: vi.fn() },
   },
 }))
 
@@ -34,6 +35,7 @@ describe('ownership', () => {
     ['expense', 'expense', { id: { in: ['x'] }, gig: { bandId: 'band-1' } }],
     ['gigMusician', 'gigMusician', { id: { in: ['x'] }, gig: { bandId: 'band-1' } }],
     ['setlistItem', 'setlistItem', { id: { in: ['x'] }, setlist: { bandId: 'band-1' } }],
+    ['recording', 'recording', { id: { in: ['x'] }, bandId: 'band-1' }],
   ] as const)('%s is resolved through its band', async (entity, model, where) => {
     vi.mocked(prisma[model].count).mockResolvedValue(1 as never)
     expect(await isOwned(entity, 'band-1', 'x')).toBe(true)

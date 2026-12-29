@@ -10,6 +10,7 @@ export type OwnedEntity =
   | 'expense'
   | 'gigMusician'
   | 'setlistItem'
+  | 'recording'
 
 export class NotFoundError extends Error {
   constructor(entity: OwnedEntity) {
@@ -44,6 +45,8 @@ function countOwned(entity: OwnedEntity, bandId: string, ids: string[]): Promise
       return prisma.gigMusician.count({ where: { id, gig: { bandId } } })
     case 'setlistItem':
       return prisma.setlistItem.count({ where: { id, setlist: { bandId } } })
+    case 'recording':
+      return prisma.recording.count({ where: { id, bandId } })
   }
 }
 

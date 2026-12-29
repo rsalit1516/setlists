@@ -61,6 +61,7 @@ The app manages band setlists, songs, venues, and gigs. The core data model:
 - **Song** — catalog of all songs (status: READY / IN_PROGRESS / WISH)
 - **Setlist** → **SetlistItem** → **Song** — ordered list of songs with sections (SOUNDCHECK / MAIN / ENCORE) and set numbers
 - **Gig** — a dated performance at a **Venue**, linked 1:1 to a **Setlist**, with expenses and musicians
+- **Recording** → **RecordingSegment** → **BandSong** — a link to a rehearsal, show or studio recording (the file stays in Google Drive or YouTube), optionally tied to one Gig, and the songs in it. `showOnPublicSite` is on the whole recording only
 
 Data flows: `lib/services/*.ts` (Prisma queries) → async Server Components → `components/**` (UI) → `app/**/actions.ts` (mutations).
 

@@ -308,3 +308,36 @@ export type ScheduleGap = {
   to: ScheduleGapSide
   days: number
 }
+
+export type RecordingSource = 'GOOGLE_DRIVE' | 'YOUTUBE' | 'OTHER'
+export type RecordingKind = 'REHEARSAL' | 'SHOW' | 'STUDIO'
+export type RecordingCoverage = 'FULL' | 'SET' | 'SONGS'
+
+// songId is the BandSong id, like every song id the UI sees.
+export type RecordingSegment = {
+  id: string
+  order: number
+  startSeconds: number | null
+  songId: string
+  title: string
+}
+
+export type Recording = {
+  id: string
+  title: string
+  url: string
+  source: RecordingSource
+  externalId: string | null
+  kind: RecordingKind
+  coverage: RecordingCoverage
+  setNumber: number | null
+  recordedOn: Date | null
+  notes: string | null
+  showOnPublicSite: boolean
+  isActive: boolean
+  createdAt: Date
+  updatedAt: Date
+  gigId: string | null
+  gig: { id: string; date: Date; venue: { name: string } } | null
+  segments: RecordingSegment[]
+}
